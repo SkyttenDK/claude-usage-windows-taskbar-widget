@@ -13,13 +13,22 @@ Fork of [Zrnik/claude-usage-windows-taskbar-widget](https://github.com/Zrnik/cla
 (MIT), cut down to one purpose. See [DECISIONS.md](DECISIONS.md) for the audit and every design
 choice, [CHANGELOG.md](CHANGELOG.md) for versions.
 
-## Install
+## Install on a new PC
 
-1. Build or copy `dist\UsageGadget.exe` (self-contained, x64, no .NET install needed).
-2. Run it. The gadget appears in the empty taskbar area left of the tray.
-3. Right-click it and tick **Start with Windows** if you want it at sign-in.
-4. By default it shows only on the primary monitor. Right-click and choose **All monitors** to
+1. Download `UsageGadget.exe` from the
+   [latest release](https://github.com/SkyttenDK/claude-usage-windows-taskbar-widget/releases/latest).
+   It is self-contained (x64), so no .NET install is needed. The release notes list its SHA-256;
+   check it with `Get-FileHash .\UsageGadget.exe` in PowerShell if you like.
+2. Put it in a permanent folder, for example `%LOCALAPPDATA%\Programs\UsageGadget\`. Start with
+   Windows points at the exe where it is, so do not run it from Downloads and move it later.
+3. Run it. The exe is not code-signed, so Windows SmartScreen shows "Windows protected your PC".
+   Choose **More info**, then **Run anyway**. This is needed once per downloaded file.
+4. The gadget appears in the empty taskbar area left of the tray. Right-click it and tick
+   **Start with Windows** so it starts at sign-in.
+5. By default it shows only on the primary monitor. Right-click and choose **All monitors** to
    show it on every taskbar. If you switch the primary monitor in Windows, the gadget follows.
+
+To update, quit the gadget (right-click, Quit), replace the exe in the same folder and run it.
 
 Requirements on each PC, signed in as the same user that runs the gadget:
 
@@ -73,7 +82,8 @@ dotnet test UsageGadget.slnx
 dotnet publish UsageGadget\UsageGadget.csproj -c Release -o dist
 ```
 
-The Release configuration publishes a self-contained single-file `win-x64` exe.
+The Release configuration publishes a self-contained single-file `win-x64` exe. Releases are
+tagged with the plain version (`0.1.1`); the `v0.x` tags in this repository are upstream's.
 
 ## License
 
