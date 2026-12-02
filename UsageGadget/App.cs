@@ -18,7 +18,7 @@ internal sealed class App : Application
 
     private static Mutex? _mutex;
     private UsageService? _service;
-    private readonly List<GadgetWindow> _windows = [];
+    private readonly Dictionary<IntPtr, GadgetWindow> _windows = [];
 
     [STAThread]
     private static void Main()
@@ -49,13 +49,39 @@ internal sealed class App : Application
 
         _service = new UsageService([new ClaudeProvider(), new CodexProvider(), new GeminiProvider()], Dispatcher);
 
-        foreach (var (hwnd, primary) in FindTaskbars())
-        {
-            var w = new GadgetWindow(hwnd, primary, _service);
-            w.Show();
-            _windows.Add(w);
-        }
+        Reconcile();
+        // Taskbars come and go (primary monitor switch, monitor plugged in, Explorer restart) and the
+        // setting can change, so the window set is checked against both every two seconds.
+        new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Reconcile(), Dispatcher).Start();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(Reconcile);
         _service.Start();
+    }
+
+    public void SetMonitorMode(MonitorMode mode)
+    {
+        Settings.Monitors = mode;
+        Reconcile();
+    }
+
+    /// <summary>Opens a gadget on each taskbar the monitor setting asks for and closes the rest.</summary>
+    private void Reconcile()
+    {
+        var bars = FindTaskbars();
+        var wanted = MonitorChoice.Select(bars.Select(b => new TaskbarInfo(b.Hwnd, b.OnPrimary)), Settings.Monitors);
+        if (wanted.Count == 0) return; // taskbars are being rebuilt; keep what we have until the next check
+
+        foreach (var (hwnd, window) in _windows.Where(w => !wanted.Contains(w.Key)).ToList())
+        {
+            window.Close();
+            _windows.Remove(hwnd);
+        }
+        foreach (var hwnd in wanted.Where(h => !_windows.ContainsKey(h)))
+        {
+            var isTrayWnd = bars.First(b => b.Hwnd == hwnd).IsTrayWnd;
+            var w = new GadgetWindow(hwnd, isTrayWnd, _service!);
+            w.Show();
+            _windows[hwnd] = w;
+        }
     }
 
     /// <summary>
@@ -81,38 +107,72 @@ internal sealed class App : Application
         File.WriteAllText(Path.Combine(DataDir, "probe.txt"), sb.ToString());
     }
 
-    /// <summary>The primary taskbar plus one per secondary monitor.</summary>
-    private static List<(IntPtr Hwnd, bool Primary)> FindTaskbars()
+    /// <summary>
+    /// Every taskbar: Explorer's main one (Shell_TrayWnd) and one per other monitor. OnPrimary is
+    /// whether it sits on the monitor Windows marks as primary, which is the monitor holding the
+    /// desktop origin (0,0).
+    /// </summary>
+    private static List<(IntPtr Hwnd, bool IsTrayWnd, bool OnPrimary)> FindTaskbars()
     {
-        var list = new List<(IntPtr, bool)>();
-        var primary = FindWindow("Shell_TrayWnd", null);
-        if (primary != IntPtr.Zero) list.Add((primary, true));
+        var primaryMonitor = MonitorFromPoint(new POINT(), MONITOR_DEFAULTTOPRIMARY);
+        var list = new List<(IntPtr, bool, bool)>();
         EnumWindows((hwnd, _) =>
         {
             var sb = new StringBuilder(64);
             GetClassName(hwnd, sb, sb.Capacity);
-            if (sb.ToString() == "Shell_SecondaryTrayWnd") list.Add((hwnd, false));
+            var cls = sb.ToString();
+            if (cls is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
+                list.Add((hwnd, cls == "Shell_TrayWnd", MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) == primaryMonitor));
             return true;
         }, IntPtr.Zero);
-        return list;
+        // Shell_TrayWnd first, so it wins if two taskbars briefly report the primary monitor.
+        return list.OrderByDescending(b => b.Item2).ToList();
     }
 
     public void Quit()
     {
-        foreach (var w in _windows) w.Close();
+        foreach (var w in _windows.Values) w.Close();
         Shutdown();
     }
 
     private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr FindWindow(string lpClassName, string? lpWindowName);
+    private const uint MONITOR_DEFAULTTOPRIMARY = 1, MONITOR_DEFAULTTONEAREST = 2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X, Y; }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
 
     [DllImport("user32.dll")]
     private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+}
+
+/// <summary>Per-user settings in HKCU\Software\UsageGadget. "Start with Windows" lives in the Run key.</summary>
+internal static class Settings
+{
+    private const string Key = @"Software\UsageGadget";
+
+    public static MonitorMode Monitors
+    {
+        get
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Key);
+            return MonitorChoice.Parse(key?.GetValue("Monitors") as string);
+        }
+        set
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Key);
+            key.SetValue("Monitors", MonitorChoice.ToStored(value));
+        }
+    }
 }
 
 /// <summary>Local error log only. Never contains tokens; nothing is uploaded.</summary>

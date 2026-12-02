@@ -228,3 +228,22 @@ A named mutex. A second start exits quietly instead of killing the first one by 
 
 Work goes to `main` (renamed from upstream's `master`), as requested. The old `master` branch is
 left on GitHub untouched.
+
+### D13. Which monitors show the gadget (0.1.1)
+
+Setting **Primary monitor only** (default) or **All monitors**, in the right-click menu next to
+Start with Windows. Stored in `HKCU\Software\UsageGadget` (`Monitors` = `primary` or `all`); this
+is the first value there, because the only earlier setting was the Run key.
+**Why primary by default:** the user has three or more monitors and wants one gadget, on the
+monitor Windows marks as primary.
+**How "primary" is found:** the taskbar on the monitor that contains the desktop origin (0,0),
+which is how Windows defines the primary monitor. `Shell_TrayWnd` is not trusted blindly, since
+during a primary switch Explorer moves or recreates taskbars.
+**How it follows changes:** a 2-second reconcile loop (plus `DisplaySettingsChanged`) compares
+the taskbars and the stored setting with the open windows, opens and closes windows as needed,
+and each window repositions when its taskbar moves or resizes. Polling was chosen over relying
+on events alone because Explorer finishes moving taskbars some time after the display change
+event, and the same loop also covers Explorer restarts and hot-plugged monitors. Cost: one
+window enumeration and one registry read every 2 seconds. While no taskbar is on the primary
+monitor yet (mid-switch), the current windows are kept until the next check, so the gadget does
+not flicker away.

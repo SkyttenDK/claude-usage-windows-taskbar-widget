@@ -26,6 +26,7 @@ internal sealed class GadgetWindow : Window
     private DispatcherTimer? _trayTimer, _visibilityTimer;
     private TopMostEnforcer? _topMost;
     private int _lastTrayWidth;
+    private RECT _lastTaskbarRect;
     private bool _fullscreen, _checkingVisibility;
 
     public GadgetWindow(IntPtr taskbar, bool primary, UsageService service)
@@ -72,8 +73,11 @@ internal sealed class GadgetWindow : Window
             Render();
             _trayTimer = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, async (_, _) =>
             {
-                var w = await Task.Run(GetTrayWidth);
-                if (w != _lastTrayWidth) PositionWindow();
+                var (w, rect) = await Task.Run(() => (GetTrayWidth(), TaskbarRect()));
+                if (w == _lastTrayWidth && rect.Equals(_lastTaskbarRect)) return;
+                // The taskbar resized or moved, for example to a new primary monitor.
+                SetTaskbarHeight();
+                PositionWindow();
             }, Dispatcher);
             _visibilityTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background,
                 (_, _) => CheckVisibility(), Dispatcher);
@@ -132,11 +136,24 @@ internal sealed class GadgetWindow : Window
             }
         }, isChecked: startup);
         menu.AddSeparator();
+        var mode = Settings.Monitors;
+        menu.AddItem("Primary monitor only", () => SetMonitors(MonitorMode.PrimaryOnly), isChecked: mode == MonitorMode.PrimaryOnly);
+        menu.AddItem("All monitors", () => SetMonitors(MonitorMode.All), isChecked: mode == MonitorMode.All);
+        menu.AddSeparator();
         menu.AddItem($"Usage Gadget {App.Version}", () => { }, enabled: false);
         menu.AddItem("Quit", () => ((App)Application.Current).Quit());
         var p = e.GetPosition(this);
         menu.ShowAbove(Left + p.X, Top);
         e.Handled = true;
+    }
+
+    private static void SetMonitors(MonitorMode mode)
+    {
+        try { ((App)Application.Current).SetMonitorMode(mode); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            Log.Write("Monitor setting: " + ex.Message);
+        }
     }
 
     // Placement
@@ -167,6 +184,8 @@ internal sealed class GadgetWindow : Window
         return (rect.Top > (mi.rcMonitor.Top + mi.rcMonitor.Bottom) / 2, rect);
     }
 
+    private RECT TaskbarRect() => GetWindowRect(_taskbar, out var r) ? r : default;
+
     private int GetTrayWidth()
     {
         if (_primary)
@@ -194,6 +213,7 @@ internal sealed class GadgetWindow : Window
         if (!isBottom) return; // only bottom taskbars are supported, as upstream
         var scale = MonitorScale();
         _lastTrayWidth = GetTrayWidth();
+        _lastTaskbarRect = TaskbarRect();
         var x = bar.Right - _lastTrayWidth - (int)(Width * scale);
         SetWindowPos(new WindowInteropHelper(this).Handle, IntPtr.Zero, x, bar.Top, 0, 0,
             SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER);
@@ -285,7 +305,7 @@ internal sealed class GadgetWindow : Window
     private const uint SWP_NOSIZE = 0x0001, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct RECT { public int Left, Top, Right, Bottom; }
+    private record struct RECT(int Left, int Top, int Right, int Bottom);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct APPBARDATA

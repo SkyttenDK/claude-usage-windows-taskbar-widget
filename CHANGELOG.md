@@ -2,6 +2,26 @@
 
 Versioning is MAJOR.MEDIUM.MINOR. 1.0.0 means taken into use.
 
+## 0.1.1 (2026-12-02)
+
+### What users see
+
+- New right-click menu choice: **Primary monitor only** (default) or **All monitors**.
+- "Primary" is the monitor Windows marks as primary. If you switch the primary monitor while the
+  gadget runs, it moves to the new primary taskbar within a few seconds.
+- The choice is remembered across restarts.
+
+### Under the hood
+
+- New per-user settings key `HKCU\Software\UsageGadget`, value `Monitors` (`primary` or `all`).
+  Missing or unknown means primary.
+- The app reconciles its windows against the taskbar list and the stored setting every 2 seconds
+  and on display changes, so it also recovers from an Explorer restart or a monitor being
+  plugged in or removed.
+- The primary taskbar is the one on the monitor holding the desktop origin, not simply
+  `Shell_TrayWnd`. A window follows its taskbar when that taskbar moves or resizes.
+- 8 new unit tests (45 in total).
+
 ## 0.1.0 (2026-12-02)
 
 ### What users see
@@ -11,7 +31,7 @@ Versioning is MAJOR.MEDIUM.MINOR. 1.0.0 means taken into use.
   the provider's colour, weekly bar at 60% opacity. `–` for a window the plan does not report.
 - States on the name line: `login` (click to open the CLI's sign-in), `offline`, `error`, and the
   age of a stale reading. Old values stay visible, dimmed, instead of turning into zeros.
-- Hover for exact reset times and details; left click to refresh one column; right-click for
+- Hover for exact reset times and details (tooltip opens above the gadget); left click to refresh one column; right-click for
   Refresh now, Start with Windows and Quit.
 - Text colour follows the light or dark taskbar.
 - Still hides with an auto-hiding taskbar and during fullscreen apps, on every monitor.

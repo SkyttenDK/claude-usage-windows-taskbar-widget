@@ -18,6 +18,8 @@ choice, [CHANGELOG.md](CHANGELOG.md) for versions.
 1. Build or copy `dist\UsageGadget.exe` (self-contained, x64, no .NET install needed).
 2. Run it. The gadget appears in the empty taskbar area left of the tray.
 3. Right-click it and tick **Start with Windows** if you want it at sign-in.
+4. By default it shows only on the primary monitor. Right-click and choose **All monitors** to
+   show it on every taskbar. If you switch the primary monitor in Windows, the gadget follows.
 
 Requirements on each PC, signed in as the same user that runs the gadget:
 
@@ -43,7 +45,8 @@ The `cli_auth_credentials_store` line must sit above the first `[section]` in `c
   - `· offline`: no connection. Last values stay, dimmed.
   - `· 23m`: the last good reading is that old (stale after 15 minutes), dimmed.
   - `· error`: something else failed and there is nothing to show yet; hover for the reason.
-- Left click a column: refresh it now (at most once a minute). Right-click: menu.
+- Left click a column: refresh it now (at most once a minute). Right-click: Refresh now, Start
+  with Windows, Primary monitor only / All monitors, Quit.
 
 ## Privacy
 
@@ -54,7 +57,7 @@ The `cli_auth_credentials_store` line must sit above the first `[section]` in `c
   check.
 - The usage read does not spend quota (upstream sent a real model request every minute).
 - Local files: `%LOCALAPPDATA%\UsageGadget\` (error log, capped, without tokens; a working folder
-  for `agy`).
+  for `agy`). Settings: `HKCU\Software\UsageGadget` and, if enabled, the per-user Run key.
 
 ## Troubleshooting
 

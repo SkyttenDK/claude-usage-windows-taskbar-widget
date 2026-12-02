@@ -285,3 +285,39 @@ public class SlotTests
         Assert.Contains("claude auth login", v.Tooltip);
     }
 }
+
+public class MonitorChoiceTests
+{
+    private static readonly TaskbarInfo[] Bars =
+    [
+        new(1, OnPrimaryMonitor: false),
+        new(2, OnPrimaryMonitor: true),
+        new(3, OnPrimaryMonitor: false),
+    ];
+
+    [Fact]
+    public void Default_is_primary_only() => Assert.Equal(MonitorMode.PrimaryOnly, MonitorChoice.Parse(null));
+
+    [Theory]
+    [InlineData("all", MonitorMode.All)]
+    [InlineData("ALL", MonitorMode.All)]
+    [InlineData("primary", MonitorMode.PrimaryOnly)]
+    [InlineData("garbage", MonitorMode.PrimaryOnly)]
+    public void Stored_value_round_trips(string stored, MonitorMode expected)
+    {
+        Assert.Equal(expected, MonitorChoice.Parse(stored));
+        Assert.Equal(expected, MonitorChoice.Parse(MonitorChoice.ToStored(expected)));
+    }
+
+    [Fact]
+    public void Primary_only_picks_the_taskbar_on_the_primary_monitor() =>
+        Assert.Equal([(IntPtr)2], MonitorChoice.Select(Bars, MonitorMode.PrimaryOnly));
+
+    [Fact]
+    public void All_picks_every_taskbar() =>
+        Assert.Equal([(IntPtr)1, 2, 3], MonitorChoice.Select(Bars, MonitorMode.All));
+
+    [Fact]
+    public void No_taskbar_on_primary_yet_selects_nothing() =>
+        Assert.Empty(MonitorChoice.Select([new TaskbarInfo(1, false)], MonitorMode.PrimaryOnly));
+}
