@@ -185,7 +185,7 @@ removed.
 
 - **login needed**: no credentials, expired token, 401/403, or agy not signed in. Name line shows
   "login" in amber; click opens the sign-in terminal.
-- **offline**: network unreachable, DNS failure or timeout. Name line shows "offline".
+- **offline**: network unreachable, DNS failure or timeout (for agy: Go network errors such as`r`n  `dial tcp` or `connectex` in its output). Name line shows "offline".
 - **stale**: last good reading older than 15 minutes. Bars and text are dimmed and the name
   line shows the age, for example "Claude · 23m".
 - The last good values stay on screen in every error state (dimmed), never replaced by zeros.

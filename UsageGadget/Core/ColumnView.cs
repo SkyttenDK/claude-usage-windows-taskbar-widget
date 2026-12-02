@@ -1,0 +1,99 @@
+namespace UsageGadget.Core;
+
+public enum ColumnStatus { Loading, Ok, Stale, LoginNeeded, Offline, Error }
+
+/// <summary>Everything one column shows, computed from a slot at a moment. No UI types.</summary>
+public sealed record ColumnView(
+    string Name,
+    string Suffix,
+    ColumnStatus Status,
+    bool Dimmed,
+    double? FiveHourPercent,
+    string FiveHourText,
+    double? WeeklyPercent,
+    string WeeklyText,
+    string Tooltip)
+{
+    public static string DisplayName(ProviderKind kind) => kind switch
+    {
+        ProviderKind.Claude => "Claude",
+        ProviderKind.Codex => "GPT",
+        _ => "Gemini",
+    };
+
+    public static ColumnView From(ProviderSlot slot, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        var name = DisplayName(slot.Kind);
+        var reading = slot.LastGood;
+        var age = slot.LastGoodAt is { } at ? now - at : (TimeSpan?)null;
+        var stale = age > ProviderSlot.StaleAfter;
+
+        var status = slot.LastOutcome switch
+        {
+            null => ColumnStatus.Loading,
+            FetchOutcome.LoginNeeded => ColumnStatus.LoginNeeded,
+            FetchOutcome.Offline => ColumnStatus.Offline,
+            FetchOutcome.Ok => stale ? ColumnStatus.Stale : ColumnStatus.Ok,
+            // Rate limited or a one-off error: keep showing the last reading until it goes stale.
+            _ when reading != null && !stale => ColumnStatus.Ok,
+            _ when reading != null => ColumnStatus.Stale,
+            _ => ColumnStatus.Error,
+        };
+
+        var suffix = status switch
+        {
+            ColumnStatus.Loading => "…",
+            ColumnStatus.LoginNeeded => "login",
+            ColumnStatus.Offline => "offline",
+            ColumnStatus.Error => "error",
+            ColumnStatus.Stale => Format.Age(age!.Value),
+            _ => "",
+        };
+
+        var lines = new List<string> { ProviderTitle(slot.Kind) };
+        if (reading != null)
+        {
+            lines.Add(Format.WindowDetail("5-hour", reading.FiveHour, now, zone));
+            lines.Add(Format.WindowDetail("Weekly", reading.Weekly, now, zone));
+            if (reading.Detail != null) lines.Add(reading.Detail);
+            lines.Add($"Updated {Format.Age(age!.Value)} ago");
+        }
+        else if (status == ColumnStatus.Loading)
+        {
+            lines.Add("Reading usage…");
+        }
+        if (status is ColumnStatus.LoginNeeded) lines.Add(LoginHint(slot.Kind, slot.Message));
+        else if (status is ColumnStatus.Offline or ColumnStatus.Error or ColumnStatus.Stale &&
+                 !string.IsNullOrEmpty(slot.Message))
+            lines.Add(slot.Message);
+        if (status != ColumnStatus.LoginNeeded) lines.Add("Click to refresh. Right-click for options.");
+
+        return new ColumnView(
+            name,
+            suffix,
+            status,
+            Dimmed: reading != null && status != ColumnStatus.Ok,
+            reading?.FiveHour?.Percent,
+            reading == null ? Format.Missing : Format.FiveHour(reading.FiveHour, now),
+            reading?.Weekly?.Percent,
+            reading == null ? Format.Missing : Format.Weekly(reading.Weekly, now),
+            string.Join("\n", lines));
+    }
+
+    private static string ProviderTitle(ProviderKind kind) => kind switch
+    {
+        ProviderKind.Claude => "Claude (Claude Code sign-in)",
+        ProviderKind.Codex => "GPT (Codex sign-in)",
+        _ => "Gemini (Antigravity CLI)",
+    };
+
+    private static string LoginHint(ProviderKind kind, string message) => kind switch
+    {
+        ProviderKind.Claude =>
+            $"{message}.\nUsing Claude Code refreshes the token by itself.\nClick to run 'claude auth login'.",
+        ProviderKind.Codex =>
+            $"{message}.\nUsing Codex refreshes the token by itself. Codex must store its login in a file:\n" +
+            "cli_auth_credentials_store = \"file\" in config.toml.\nClick to run 'codex login'.",
+        _ => $"{message}.\nClick to open agy and sign in.",
+    };
+}

@@ -1,0 +1,153 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.Win32;
+using UsageGadget.Core;
+
+namespace UsageGadget;
+
+/// <summary>One provider: a name line and two rows of bar plus text (5-hour, weekly).</summary>
+internal sealed class UsageColumn : Border
+{
+    private const double BarWidth = 40, BarHeight = 4;
+    private const double WeeklyOpacity = 0.6, DimmedOpacity = 0.45;
+
+    private readonly Color _brand;
+    private readonly TextBlock _name = Text(10.5, FontWeights.SemiBold);
+    private readonly TextBlock _suffix = Text(10, FontWeights.Normal);
+    private readonly (Border Track, Border Fill, TextBlock Label) _five, _week;
+    private readonly StackPanel _rows = new();
+    private readonly TextBlock _tip = new() { MaxWidth = 380, TextWrapping = TextWrapping.Wrap };
+
+    public UsageColumn(ProviderKind kind)
+    {
+        _brand = kind switch
+        {
+            ProviderKind.Claude => Color.FromRgb(0xD9, 0x77, 0x57),
+            ProviderKind.Codex => Color.FromRgb(0x10, 0xA3, 0x7F),
+            _ => Color.FromRgb(0x42, 0x85, 0xF4),
+        };
+        Padding = new Thickness(5, 0, 5, 0);
+        Background = Brushes.Transparent;
+        Cursor = System.Windows.Input.Cursors.Hand;
+
+        var nameLine = new StackPanel { Orientation = Orientation.Horizontal, Height = 14 };
+        nameLine.Children.Add(_name);
+        nameLine.Children.Add(_suffix);
+        _suffix.Margin = new Thickness(4, 0, 0, 0);
+
+        _five = BarRow(1.0);
+        _week = BarRow(WeeklyOpacity);
+        _rows.Children.Add(Row(_five));
+        _rows.Children.Add(Row(_week));
+
+        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        stack.Children.Add(nameLine);
+        stack.Children.Add(_rows);
+        Child = stack;
+
+        ToolTip = new ToolTip { Content = _tip, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+        ToolTipService.SetInitialShowDelay(this, 250);
+        ToolTipService.SetShowDuration(this, 60_000);
+    }
+
+    public void Show(ColumnView v)
+    {
+        var fg = Theme.Foreground;
+        _name.Text = v.Name;
+        _name.Foreground = new SolidColorBrush(_brand);
+        _suffix.Text = string.IsNullOrEmpty(v.Suffix) ? "" : "· " + v.Suffix;
+        _suffix.Foreground = v.Status switch
+        {
+            ColumnStatus.LoginNeeded => Theme.Warning,
+            ColumnStatus.Error => Theme.Error,
+            _ => Theme.Muted,
+        };
+        _rows.Opacity = v.Dimmed ? DimmedOpacity : 1.0;
+        SetRow(_five, v.FiveHourPercent, v.FiveHourText, fg);
+        SetRow(_week, v.WeeklyPercent, v.WeeklyText, fg);
+        _tip.Text = v.Tooltip;
+    }
+
+    private static void SetRow((Border Track, Border Fill, TextBlock Label) row, double? pct, string text, Brush fg)
+    {
+        row.Track.Background = Theme.Track;
+        row.Fill.Width = pct is { } p ? Math.Clamp(p, 0, 100) / 100 * BarWidth : 0;
+        row.Label.Text = text;
+        row.Label.Foreground = fg;
+    }
+
+    private (Border, Border, TextBlock) BarRow(double fillOpacity)
+    {
+        var fill = new Border
+        {
+            Background = new SolidColorBrush(_brand),
+            Opacity = fillOpacity,
+            CornerRadius = new CornerRadius(BarHeight / 2),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Width = 0,
+        };
+        var track = new Border
+        {
+            Width = BarWidth,
+            Height = BarHeight,
+            CornerRadius = new CornerRadius(BarHeight / 2),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = fill,
+        };
+        return (track, fill, Text(10.5, FontWeights.Normal));
+    }
+
+    private static FrameworkElement Row((Border Track, Border Fill, TextBlock Label) r)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Height = 13 };
+        r.Label.Margin = new Thickness(5, 0, 0, 0);
+        panel.Children.Add(r.Track);
+        panel.Children.Add(r.Label);
+        return panel;
+    }
+
+    private static TextBlock Text(double size, FontWeight weight) => new()
+    {
+        FontSize = size,
+        FontWeight = weight,
+        FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"),
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+}
+
+/// <summary>Taskbar colours follow Windows' light or dark system theme.</summary>
+internal static class Theme
+{
+    public static event Action? Changed;
+
+    public static bool Light { get; private set; } = ReadLight();
+
+    static Theme()
+    {
+        SystemEvents.UserPreferenceChanged += (_, e) =>
+        {
+            if (e.Category != UserPreferenceCategory.General) return;
+            var light = ReadLight();
+            if (light == Light) return;
+            Light = light;
+            Application.Current?.Dispatcher.InvokeAsync(() => Changed?.Invoke());
+        };
+    }
+
+    public static Brush Foreground => Light ? Brush(0x1A, 0x1A, 0x1A) : Brush(0xF2, 0xF2, 0xF2);
+    public static Brush Muted => Light ? Brush(0x5F, 0x5F, 0x5F) : Brush(0xA8, 0xA8, 0xA8);
+    public static Brush Warning => Light ? Brush(0xA0, 0x62, 0x00) : Brush(0xF0, 0xB4, 0x29);
+    public static Brush Error => Light ? Brush(0xC4, 0x2B, 0x1C) : Brush(0xFF, 0x7B, 0x72);
+    public static Brush Track => Light
+        ? new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0))
+        : new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
+
+    private static SolidColorBrush Brush(byte r, byte g, byte b) => new(Color.FromRgb(r, g, b));
+
+    private static bool ReadLight()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        return key?.GetValue("SystemUsesLightTheme") is int v && v == 1;
+    }
+}
