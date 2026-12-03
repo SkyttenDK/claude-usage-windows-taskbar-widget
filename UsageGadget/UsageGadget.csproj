@@ -12,8 +12,8 @@
     <RootNamespace>UsageGadget</RootNamespace>
     <AssemblyName>UsageGadget</AssemblyName>
     <Product>Usage Gadget</Product>
-    <Description>Claude, GPT and Gemini usage in the Windows taskbar</Description>
-    <Version>0.1.1</Version>
+    <Description>Claude (work and personal), GPT and Gemini usage in the Windows taskbar</Description>
+    <Version>0.2.0</Version>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 

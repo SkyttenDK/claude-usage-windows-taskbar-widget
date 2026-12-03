@@ -185,7 +185,8 @@ removed.
 
 - **login needed**: no credentials, expired token, 401/403, or agy not signed in. Name line shows
   "login" in amber; click opens the sign-in terminal.
-- **offline**: network unreachable, DNS failure or timeout (for agy: Go network errors such as`r`n  `dial tcp` or `connectex` in its output). Name line shows "offline".
+- **offline**: network unreachable, DNS failure or timeout (for agy: Go network errors such as
+  `dial tcp` or `connectex` in its output). Name line shows "offline".
 - **stale**: last good reading older than 15 minutes. Bars and text are dimmed and the name
   line shows the age, for example "Claude · 23m".
 - The last good values stay on screen in every error state (dimmed), never replaced by zeros.
@@ -200,7 +201,7 @@ messages. Nothing is written to `%ProgramData%`.
 
 ### D8. Layout
 
-355 x 40 px, three equal columns. Name line, then two rows of bar plus text: row 1 the 5-hour
+355 x 40 px, three equal columns (four from 0.2.0, see D14). Name line, then two rows of bar plus text: row 1 the 5-hour
 window (`42% · 2h10`, under an hour `42% · 35m`), row 2 the weekly window (`18% · 3d`, under a
 day `18% · 14h`). Colours Claude `#D97757`, GPT `#10A37F`, Gemini `#4285F4`; weekly bar at 60%
 opacity. A window the provider does not report (for example a Codex plan with only a weekly
@@ -247,3 +248,56 @@ event, and the same loop also covers Explorer restarts and hot-plugged monitors.
 window enumeration and one registry read every 2 seconds. While no taskbar is on the primary
 monitor yet (mid-switch), the current windows are kept until the next check, so the gadget does
 not flicker away.
+
+### D14. Two Claude accounts, one config folder each (0.2.0)
+
+Columns, left to right: **Claude Work**, **Claude Personal**, GPT, Gemini.
+
+- Claude Work reads the default Claude Code config folder, as before: `%CLAUDE_CONFIG_DIR%` if
+  set, otherwise `%USERPROFILE%\.claude`.
+- Claude Personal reads `%USERPROFILE%\.claude-personal\.credentials.json`, a second Claude Code
+  config folder.
+
+**Why config folders:** verified on 2026-12-03 against the Claude Code docs. The authentication
+page (code.claude.com/docs/en/authentication, "Credential management") says that with
+`CLAUDE_CONFIG_DIR` set, "Claude Code keeps the `.credentials.json` file under that directory
+instead", and its "Log in with multiple accounts" section recommends one config folder per account
+("Each directory has its own settings, session history, and claude.ai login"). Checked here with
+Claude Code 2.1.335: with `CLAUDE_CONFIG_DIR` pointing at an empty folder, `claude auth status`
+reports that folder as `configDirectory` and `loggedIn: false`, while the default folder stays
+signed in. Documented limit: a Claude Console sign-in without an API key is stored outside the
+config folder, so two such sign-ins are not kept apart. Both columns are claude.ai subscription
+sign-ins, so this does not apply.
+
+Behaviour:
+- Everything in D2, D3, D6 and D7 holds for each account separately: read-only credentials, the
+  same `GET /api/oauth/usage` endpoint with that account's own token, no telemetry.
+- **Independent polling.** Each account has its own slot, so its own 5-minute timer, its own 429
+  `Retry-After` wait, its own one-minute manual floor and its own memory of a rejected token. A
+  rate limit on one account never delays the other.
+- **Hidden until set up.** If `.claude-personal` or its `.credentials.json` does not exist, the
+  column is hidden and not polled, and the gadget is three columns as in 0.1.x. The office PC may
+  not have a personal account. The check is one `File.Exists` on the existing 2-second reconcile
+  loop (D13), so the column appears within two seconds after the first sign-in, without a
+  restart, and the first reading starts at once. If the file is removed later (for example by
+  `claude auth logout`), the column disappears again.
+- **Login click.** "login needed" on the personal column opens a terminal that runs
+  `set "CLAUDE_CONFIG_DIR=<personal folder>" && claude auth login`, so the official login writes
+  into the personal folder and never touches the work sign-in. The work column still runs plain
+  `claude auth login`.
+- **Labels.** Both columns use the Claude colour `#D97757` and are told apart by the name line.
+  When the full name plus the status (for example "Claude Personal · offline") is wider than the
+  column, the name line shows "Claude W" or "Claude P" instead; this is measured with the real
+  font, not guessed from character counts.
+- **Width.** Every column keeps its 0.1.x width (118 px at 100% scaling), and the window is
+  118 px per visible column: 354 px with three, 472 px with four. It still grows to the left from
+  the tray. Measured on the primary monitor here (3440 px wide, 100% scaling): 661 px free
+  between the last taskbar button and the tray, so four columns leave 189 px. Windows 11 centres
+  the taskbar buttons, so each extra running app takes about 22 px of that free space.
+- **No account names.** The repository is public, so code, docs, changelog and tooltips only use
+  the labels Work and Personal and the folder names. Nothing reads or shows the account's email
+  or organization.
+
+**Why not more general (any number of accounts, configurable folders):** two fixed accounts is
+what is needed now. A list of folders in the registry would need a settings UI or manual registry
+edits, and no third account exists.

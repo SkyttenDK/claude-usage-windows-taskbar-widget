@@ -1,6 +1,6 @@
 namespace UsageGadget.Core;
 
-public enum ProviderKind { Claude, Codex, Gemini }
+public enum ProviderKind { ClaudeWork, ClaudePersonal, Codex, Gemini }
 
 /// <summary>One quota window. Percent is the share used (0 to 100).</summary>
 public sealed record UsageWindow(double Percent, DateTimeOffset? ResetsAt);

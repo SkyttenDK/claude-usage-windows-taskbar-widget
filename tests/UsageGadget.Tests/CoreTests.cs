@@ -219,7 +219,7 @@ public class SlotTests
     [Fact]
     public void Success_waits_five_minutes()
     {
-        var s = new ProviderSlot(ProviderKind.Claude);
+        var s = new ProviderSlot(ProviderKind.ClaudeWork);
         Assert.True(s.IsDue(T0));
         s.Begin(T0);
         Assert.False(s.IsDue(T0));
@@ -238,7 +238,7 @@ public class SlotTests
     [Fact]
     public void Rate_limit_honours_a_longer_retry_after() =>
         Assert.Equal(TimeSpan.FromMinutes(12),
-            ProviderSlot.NextDelay(ProviderKind.Claude, FetchResult.Limited(TimeSpan.FromMinutes(12))));
+            ProviderSlot.NextDelay(ProviderKind.ClaudeWork, FetchResult.Limited(TimeSpan.FromMinutes(12))));
 
     [Fact]
     public void Manual_refresh_is_floored_at_one_minute()
@@ -254,7 +254,7 @@ public class SlotTests
     [Fact]
     public void Errors_keep_the_last_reading_and_go_stale_with_age()
     {
-        var s = new ProviderSlot(ProviderKind.Claude);
+        var s = new ProviderSlot(ProviderKind.ClaudeWork);
         s.Begin(T0);
         s.Complete(FetchResult.Success(Reading), T0);
         s.Begin(T0.AddMinutes(5));
@@ -275,7 +275,7 @@ public class SlotTests
     [Fact]
     public void Login_needed_without_any_reading()
     {
-        var s = new ProviderSlot(ProviderKind.Claude);
+        var s = new ProviderSlot(ProviderKind.ClaudeWork);
         s.Begin(T0);
         s.Complete(FetchResult.Login("Claude token has expired"), T0);
         var v = ColumnView.From(s, T0, TimeZoneInfo.Utc);
@@ -283,6 +283,53 @@ public class SlotTests
         Assert.Equal("login", v.Suffix);
         Assert.Equal("–", v.FiveHourText);
         Assert.Contains("claude auth login", v.Tooltip);
+    }
+}
+
+public class ClaudeAccountTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 2, 20, 0, 0, TimeSpan.Zero);
+    private static readonly UsageReading Reading = new(new UsageWindow(10, T0.AddHours(3)), new UsageWindow(20, T0.AddDays(4)));
+
+    [Theory]
+    [InlineData(ProviderKind.ClaudeWork, "Claude Work", "Claude W")]
+    [InlineData(ProviderKind.ClaudePersonal, "Claude Personal", "Claude P")]
+    [InlineData(ProviderKind.Codex, "GPT", "GPT")]
+    [InlineData(ProviderKind.Gemini, "Gemini", "Gemini")]
+    public void Columns_have_a_full_and_a_short_label(ProviderKind kind, string full, string shortName)
+    {
+        var s = new ProviderSlot(kind);
+        s.Begin(T0);
+        s.Complete(FetchResult.Success(Reading), T0);
+        var v = ColumnView.From(s, T0, TimeZoneInfo.Utc);
+        Assert.Equal(full, v.Name);
+        Assert.Equal(shortName, v.ShortName);
+    }
+
+    [Fact]
+    public void Personal_login_hint_names_its_own_folder()
+    {
+        var s = new ProviderSlot(ProviderKind.ClaudePersonal);
+        s.Begin(T0);
+        s.Complete(FetchResult.Login("Claude token has expired"), T0);
+        Assert.Contains(".claude-personal", ColumnView.From(s, T0, TimeZoneInfo.Utc).Tooltip);
+    }
+
+    [Fact]
+    public void A_rate_limit_on_one_account_does_not_delay_the_other()
+    {
+        var work = new ProviderSlot(ProviderKind.ClaudeWork);
+        var personal = new ProviderSlot(ProviderKind.ClaudePersonal);
+        work.Begin(T0);
+        personal.Begin(T0);
+        work.Complete(FetchResult.Limited(TimeSpan.FromMinutes(20)), T0);
+        personal.Complete(FetchResult.Success(Reading), T0);
+
+        Assert.True(personal.IsDue(T0.AddMinutes(5)));
+        Assert.False(work.IsDue(T0.AddMinutes(5)));
+        Assert.False(work.TryRequestNow(T0.AddMinutes(10)));
+        Assert.True(personal.TryRequestNow(T0.AddMinutes(10)));
+        Assert.True(work.IsDue(T0.AddMinutes(20)));
     }
 }
 

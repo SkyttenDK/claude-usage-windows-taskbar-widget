@@ -15,13 +15,13 @@ namespace UsageGadget;
 /// </summary>
 internal sealed class GadgetWindow : Window
 {
-    public const double GadgetWidth = 355;
     public const double GadgetHeight = 40;
 
     private readonly IntPtr _taskbar;
     private readonly bool _primary;
     private readonly UsageService _service;
     private readonly Dictionary<ProviderKind, UsageColumn> _columns = [];
+    private readonly System.Windows.Controls.Primitives.UniformGrid _row = new() { Rows = 1 };
     private readonly Dictionary<uint, bool> _explorerPids = [];
     private DispatcherTimer? _trayTimer, _visibilityTimer;
     private TopMostEnforcer? _topMost;
@@ -43,29 +43,22 @@ internal sealed class GadgetWindow : Window
         AllowsTransparency = true;
         Background = Brushes.Transparent;
         Title = "Usage Gadget";
-        Width = GadgetWidth;
         Height = 48;
 
-        var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Columns = 3 };
-        foreach (var kind in new[] { ProviderKind.Claude, ProviderKind.Codex, ProviderKind.Gemini })
-        {
-            var col = new UsageColumn(kind);
-            col.MouseLeftButtonUp += (_, _) => OnColumnClick(kind);
-            _columns[kind] = col;
-            row.Children.Add(col);
-        }
+        BuildColumns();
         Content = new Border
         {
             // Alpha 1 keeps the whole area clickable; fully transparent pixels pass clicks through.
             Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)),
             Height = GadgetHeight,
             VerticalAlignment = VerticalAlignment.Center,
-            Child = row,
+            Child = _row,
         };
         MouseRightButtonUp += OnRightClick;
 
         Theme.Changed += Render;
         _service.Changed += Render;
+        _service.ColumnsChanged += OnColumnsChanged;
         Loaded += (_, _) =>
         {
             SetTaskbarHeight();
@@ -85,6 +78,7 @@ internal sealed class GadgetWindow : Window
         Closed += (_, _) =>
         {
             _service.Changed -= Render;
+            _service.ColumnsChanged -= OnColumnsChanged;
             Theme.Changed -= Render;
             _trayTimer?.Stop();
             _visibilityTimer?.Stop();
@@ -106,17 +100,39 @@ internal sealed class GadgetWindow : Window
         _topMost = new TopMostEnforcer(hwnd);
     }
 
+    /// <summary>One fixed-width column per visible provider; the window grows to the left.</summary>
+    private void BuildColumns()
+    {
+        _row.Children.Clear();
+        _columns.Clear();
+        foreach (var kind in _service.VisibleKinds)
+        {
+            var col = new UsageColumn(kind);
+            col.MouseLeftButtonUp += (_, _) => OnColumnClick(kind);
+            _columns[kind] = col;
+            _row.Children.Add(col);
+        }
+        _row.Columns = _columns.Count;
+        Width = _columns.Count * UsageColumn.ColumnWidth;
+    }
+
+    private void OnColumnsChanged()
+    {
+        BuildColumns();
+        if (IsLoaded) PositionWindow();
+        Render();
+    }
+
     private void Render()
     {
         var now = DateTimeOffset.UtcNow;
-        foreach (var slot in _service.Slots)
-            _columns[slot.Kind].Show(ColumnView.From(slot, now, TimeZoneInfo.Local));
+        foreach (var (kind, column) in _columns)
+            column.Show(ColumnView.From(_service.Slot(kind), now, TimeZoneInfo.Local));
     }
 
     private void OnColumnClick(ProviderKind kind)
     {
-        var slot = _service.Slots.First(s => s.Kind == kind);
-        if (ColumnView.From(slot, DateTimeOffset.UtcNow, TimeZoneInfo.Local).Status == ColumnStatus.LoginNeeded)
+        if (ColumnView.From(_service.Slot(kind), DateTimeOffset.UtcNow, TimeZoneInfo.Local).Status == ColumnStatus.LoginNeeded)
             _service.StartLogin(kind);
         else
             _service.RefreshNow(kind);

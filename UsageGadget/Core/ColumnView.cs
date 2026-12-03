@@ -5,6 +5,7 @@ public enum ColumnStatus { Loading, Ok, Stale, LoginNeeded, Offline, Error }
 /// <summary>Everything one column shows, computed from a slot at a moment. No UI types.</summary>
 public sealed record ColumnView(
     string Name,
+    string ShortName,
     string Suffix,
     ColumnStatus Status,
     bool Dimmed,
@@ -16,9 +17,18 @@ public sealed record ColumnView(
 {
     public static string DisplayName(ProviderKind kind) => kind switch
     {
-        ProviderKind.Claude => "Claude",
+        ProviderKind.ClaudeWork => "Claude Work",
+        ProviderKind.ClaudePersonal => "Claude Personal",
         ProviderKind.Codex => "GPT",
         _ => "Gemini",
+    };
+
+    /// <summary>Used when the full name plus status does not fit the column.</summary>
+    public static string ShortDisplayName(ProviderKind kind) => kind switch
+    {
+        ProviderKind.ClaudeWork => "Claude W",
+        ProviderKind.ClaudePersonal => "Claude P",
+        _ => DisplayName(kind),
     };
 
     public static ColumnView From(ProviderSlot slot, DateTimeOffset now, TimeZoneInfo zone)
@@ -70,6 +80,7 @@ public sealed record ColumnView(
 
         return new ColumnView(
             name,
+            ShortDisplayName(slot.Kind),
             suffix,
             status,
             Dimmed: reading != null && status != ColumnStatus.Ok,
@@ -82,15 +93,19 @@ public sealed record ColumnView(
 
     private static string ProviderTitle(ProviderKind kind) => kind switch
     {
-        ProviderKind.Claude => "Claude (Claude Code sign-in)",
+        ProviderKind.ClaudeWork => "Claude Work (Claude Code sign-in, default config folder)",
+        ProviderKind.ClaudePersonal => "Claude Personal (Claude Code sign-in in the .claude-personal folder)",
         ProviderKind.Codex => "GPT (Codex sign-in)",
         _ => "Gemini (Antigravity CLI)",
     };
 
     private static string LoginHint(ProviderKind kind, string message) => kind switch
     {
-        ProviderKind.Claude =>
+        ProviderKind.ClaudeWork =>
             $"{message}.\nUsing Claude Code refreshes the token by itself.\nClick to run 'claude auth login'.",
+        ProviderKind.ClaudePersonal =>
+            $"{message}.\nUsing Claude Code with CLAUDE_CONFIG_DIR set to .claude-personal refreshes the token by itself.\n" +
+            "Click to run 'claude auth login' for the .claude-personal folder.",
         ProviderKind.Codex =>
             $"{message}.\nUsing Codex refreshes the token by itself. Codex must store its login in a file:\n" +
             "cli_auth_credentials_store = \"file\" in config.toml.\nClick to run 'codex login'.",

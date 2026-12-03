@@ -15,6 +15,8 @@ internal interface IUsageProvider
     Task<FetchResult> FetchAsync(CancellationToken ct);
     /// <summary>The official CLI sign-in command, run in a visible terminal.</summary>
     string LoginCommand { get; }
+    /// <summary>False hides the column and stops polling. Checked on the 2-second reconcile loop, so keep it cheap.</summary>
+    bool IsAvailable { get; }
 }
 
 internal static class Http
@@ -59,6 +61,7 @@ internal abstract class TokenProvider : IUsageProvider
 
     public abstract ProviderKind Kind { get; }
     public abstract string LoginCommand { get; }
+    public virtual bool IsAvailable => true;
     protected abstract string CredentialPath { get; }
     protected abstract string ProductName { get; }
     protected abstract CredentialCheck ReadToken(string json, DateTimeOffset now);
@@ -113,18 +116,43 @@ internal abstract class TokenProvider : IUsageProvider
     }
 }
 
+/// <summary>
+/// One Claude Code account, identified by its config folder. Claude Code keeps
+/// .credentials.json in the folder CLAUDE_CONFIG_DIR names, so two folders hold two sign-ins.
+/// </summary>
 internal sealed class ClaudeProvider : TokenProvider
 {
-    public override ProviderKind Kind => ProviderKind.Claude;
-    public override string LoginCommand => "claude auth login";
-    protected override string ProductName => "Claude";
+    private readonly string _configDir;
+    private readonly bool _optional;
 
-    // Claude Code honours CLAUDE_CONFIG_DIR; default %USERPROFILE%\.claude.
-    protected override string CredentialPath => Path.Combine(
-        Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } dir
-            ? dir
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude"),
-        ".credentials.json");
+    private ClaudeProvider(ProviderKind kind, string configDir, bool optional)
+    {
+        Kind = kind;
+        _configDir = configDir;
+        _optional = optional;
+    }
+
+    private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    /// <summary>The default folder: CLAUDE_CONFIG_DIR if set, else %USERPROFILE%\.claude. Always shown.</summary>
+    public static ClaudeProvider Work() => new(ProviderKind.ClaudeWork,
+        Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } dir ? dir : Path.Combine(Home, ".claude"),
+        optional: false);
+
+    /// <summary>%USERPROFILE%\.claude-personal. Hidden until that folder holds a sign-in.</summary>
+    public static ClaudeProvider Personal() => new(ProviderKind.ClaudePersonal,
+        Path.Combine(Home, ".claude-personal"), optional: true);
+
+    public override ProviderKind Kind { get; }
+    protected override string ProductName => "Claude";
+    protected override string CredentialPath => Path.Combine(_configDir, ".credentials.json");
+
+    public override bool IsAvailable => !_optional || File.Exists(CredentialPath);
+
+    // The personal sign-in must land in its own folder; cmd's `set "NAME=value"` survives spaces in the path.
+    public override string LoginCommand => _optional
+        ? $"set \"CLAUDE_CONFIG_DIR={_configDir}\" && claude auth login"
+        : "claude auth login";
 
     protected override CredentialCheck ReadToken(string json, DateTimeOffset now) => ClaudeUsage.ReadToken(json, now);
     protected override UsageReading? Parse(string json) => ClaudeUsage.ParseUsage(json);
@@ -168,6 +196,7 @@ internal sealed class GeminiProvider : IUsageProvider
 {
     public ProviderKind Kind => ProviderKind.Gemini;
     public string LoginCommand => "agy";
+    public bool IsAvailable => true;
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(45);
 

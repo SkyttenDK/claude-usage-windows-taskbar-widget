@@ -2,6 +2,33 @@
 
 Versioning is MAJOR.MEDIUM.MINOR. 1.0.0 means taken into use.
 
+## 0.2.0 (2026-12-03)
+
+### What users see
+
+- Two Claude columns: **Claude Work** (the default Claude Code sign-in, as before) and
+  **Claude Personal** (a second Claude Code sign-in in the `.claude-personal` folder). Four columns
+  in all: Claude Work, Claude Personal, GPT, Gemini.
+- Both Claude columns use the Claude colour; the name line tells them apart. If the name and the
+  status do not fit, it shortens to "Claude W" or "Claude P".
+- No personal sign-in on this PC: the personal column is hidden and the gadget looks as before.
+  Sign in once and the column appears within a few seconds, without restarting the gadget.
+- Clicking "login" on the personal column opens the official `claude auth login` for the personal
+  folder, so it never signs out or replaces the work account.
+- The gadget is wider with four columns (472 px instead of 355 px at 100% scaling) and still sits
+  left of the tray.
+
+### Under the hood
+
+- One Claude provider class, created twice with different config folders. Each account has its
+  own polling slot: own 5-minute timer, own 429 `Retry-After` wait, own manual-refresh floor.
+- The 2-second reconcile loop also checks whether `.claude-personal\.credentials.json` exists and
+  rebuilds the columns when that changes. Hidden providers are not polled.
+- The window width is now 118 px per visible column instead of a fixed 355 px.
+- `--probe` reports both Claude accounts and says when the personal one is not set up.
+- New decision D14 in DECISIONS.md, based on the Claude Code docs on `CLAUDE_CONFIG_DIR`.
+- 6 new unit tests (51 in total).
+
 ## 0.1.1 (2026-12-02)
 
 ### What users see

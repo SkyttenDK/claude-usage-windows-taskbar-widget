@@ -47,7 +47,7 @@ internal sealed class App : Application
         base.OnStartup(e);
         Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal;
 
-        _service = new UsageService([new ClaudeProvider(), new CodexProvider(), new GeminiProvider()], Dispatcher);
+        _service = new UsageService(CreateProviders(), Dispatcher);
 
         Reconcile();
         // Taskbars come and go (primary monitor switch, monitor plugged in, Explorer restart) and the
@@ -57,15 +57,23 @@ internal sealed class App : Application
         _service.Start();
     }
 
+    /// <summary>Column order on screen.</summary>
+    private static IUsageProvider[] CreateProviders() =>
+        [ClaudeProvider.Work(), ClaudeProvider.Personal(), new CodexProvider(), new GeminiProvider()];
+
     public void SetMonitorMode(MonitorMode mode)
     {
         Settings.Monitors = mode;
         Reconcile();
     }
 
-    /// <summary>Opens a gadget on each taskbar the monitor setting asks for and closes the rest.</summary>
+    /// <summary>
+    /// Shows or hides optional columns (the personal Claude account appears once it is signed in),
+    /// then opens a gadget on each taskbar the monitor setting asks for and closes the rest.
+    /// </summary>
     private void Reconcile()
     {
+        _service!.UpdateAvailability();
         var bars = FindTaskbars();
         var wanted = MonitorChoice.Select(bars.Select(b => new TaskbarInfo(b.Hwnd, b.OnPrimary)), Settings.Monitors);
         if (wanted.Count == 0) return; // taskbars are being rebuilt; keep what we have until the next check
@@ -91,9 +99,13 @@ internal sealed class App : Application
     private static void Probe()
     {
         var sb = new StringBuilder($"Usage Gadget {Version} probe {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}\n");
-        IUsageProvider[] providers = [new ClaudeProvider(), new CodexProvider(), new GeminiProvider()];
-        foreach (var p in providers)
+        foreach (var p in CreateProviders())
         {
+            if (!p.IsAvailable)
+            {
+                sb.Append($"\n{ColumnView.DisplayName(p.Kind)}: not set up, column hidden\n");
+                continue;
+            }
             var sw = Stopwatch.StartNew();
             var r = p.FetchAsync(CancellationToken.None).GetAwaiter().GetResult();
             sb.Append($"\n{ColumnView.DisplayName(p.Kind)}: {r.Outcome} in {sw.ElapsedMilliseconds} ms {r.Message}\n");
@@ -224,22 +236,48 @@ internal static class Startup
 }
 
 /// <summary>
-/// Owns the three provider slots, runs due fetches and tells the windows to redraw.
+/// Owns one slot per provider, runs due fetches and tells the windows to redraw. Every slot has
+/// its own timing, so a 429 on one account never delays another. Hidden providers are not polled.
 /// All state changes happen on the UI thread.
 /// </summary>
-internal sealed class UsageService(IReadOnlyList<IUsageProvider> providers, Dispatcher dispatcher)
+internal sealed class UsageService
 {
-    private readonly Dictionary<ProviderKind, (IUsageProvider Provider, ProviderSlot Slot)> _items =
-        providers.ToDictionary(p => p.Kind, p => (p, new ProviderSlot(p.Kind)));
+    private readonly IReadOnlyList<IUsageProvider> _providers;
+    private readonly Dictionary<ProviderKind, (IUsageProvider Provider, ProviderSlot Slot)> _items;
+    private readonly Dispatcher _dispatcher;
     private DispatcherTimer? _timer;
 
+    public UsageService(IReadOnlyList<IUsageProvider> providers, Dispatcher dispatcher)
+    {
+        _providers = providers;
+        _items = providers.ToDictionary(p => p.Kind, p => (p, new ProviderSlot(p.Kind)));
+        _dispatcher = dispatcher;
+        VisibleKinds = providers.Where(p => p.IsAvailable).Select(p => p.Kind).ToList();
+    }
+
+    /// <summary>Data or countdowns changed: redraw.</summary>
     public event Action? Changed;
 
-    public IEnumerable<ProviderSlot> Slots => _items.Values.Select(i => i.Slot);
+    /// <summary>A column appeared or disappeared: rebuild the layout.</summary>
+    public event Action? ColumnsChanged;
+
+    public IReadOnlyList<ProviderKind> VisibleKinds { get; private set; }
+
+    public ProviderSlot Slot(ProviderKind kind) => _items[kind].Slot;
+
+    public void UpdateAvailability()
+    {
+        var visible = _providers.Where(p => p.IsAvailable).Select(p => p.Kind).ToList();
+        if (visible.SequenceEqual(VisibleKinds)) return;
+        foreach (var kind in visible.Except(VisibleKinds)) _items[kind].Slot.ForceNext(DateTimeOffset.UtcNow);
+        VisibleKinds = visible;
+        ColumnsChanged?.Invoke();
+        if (_timer != null) Tick();
+    }
 
     public void Start()
     {
-        _timer = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => Tick(), dispatcher);
+        _timer = new DispatcherTimer(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => Tick(), _dispatcher);
         _timer.Start();
         Tick();
     }
@@ -247,8 +285,11 @@ internal sealed class UsageService(IReadOnlyList<IUsageProvider> providers, Disp
     private void Tick()
     {
         var now = DateTimeOffset.UtcNow;
-        foreach (var (provider, slot) in _items.Values)
+        foreach (var kind in VisibleKinds)
+        {
+            var (provider, slot) = _items[kind];
             if (slot.IsDue(now)) _ = RunAsync(provider, slot);
+        }
         Changed?.Invoke(); // countdowns and ages move even without new data
     }
 
@@ -278,7 +319,7 @@ internal sealed class UsageService(IReadOnlyList<IUsageProvider> providers, Disp
 
     public void RefreshAll()
     {
-        foreach (var kind in _items.Keys) RefreshNow(kind);
+        foreach (var kind in VisibleKinds) RefreshNow(kind);
     }
 
     /// <summary>Opens a visible terminal with the CLI's own sign-in; re-reads as soon as it closes.</summary>
@@ -287,14 +328,15 @@ internal sealed class UsageService(IReadOnlyList<IUsageProvider> providers, Disp
         var (provider, slot) = _items[kind];
         try
         {
-            var proc = Process.Start(new ProcessStartInfo("cmd.exe", $"/k {provider.LoginCommand}")
+            // cmd strips the outer quotes and runs the rest, so a command may hold its own quotes and &&.
+            var proc = Process.Start(new ProcessStartInfo("cmd.exe", $"/k \"{provider.LoginCommand}\"")
             {
                 UseShellExecute = true,
                 WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             });
             if (proc == null) return;
             proc.EnableRaisingEvents = true;
-            proc.Exited += (_, _) => dispatcher.InvokeAsync(() =>
+            proc.Exited += (_, _) => _dispatcher.InvokeAsync(() =>
             {
                 slot.ForceNext(DateTimeOffset.UtcNow);
                 Tick();

@@ -9,6 +9,9 @@ namespace UsageGadget;
 /// <summary>One provider: a name line and two rows of bar plus text (5-hour, weekly).</summary>
 internal sealed class UsageColumn : Border
 {
+    /// <summary>Same per-column width as the three-column 0.1.x layout (355 px / 3).</summary>
+    public const double ColumnWidth = 118;
+    private const double HorizontalPadding = 5, SuffixGap = 4;
     private const double BarWidth = 40, BarHeight = 4;
     private const double WeeklyOpacity = 0.6, DimmedOpacity = 0.45;
 
@@ -23,18 +26,18 @@ internal sealed class UsageColumn : Border
     {
         _brand = kind switch
         {
-            ProviderKind.Claude => Color.FromRgb(0xD9, 0x77, 0x57),
+            ProviderKind.ClaudeWork or ProviderKind.ClaudePersonal => Color.FromRgb(0xD9, 0x77, 0x57),
             ProviderKind.Codex => Color.FromRgb(0x10, 0xA3, 0x7F),
             _ => Color.FromRgb(0x42, 0x85, 0xF4),
         };
-        Padding = new Thickness(5, 0, 5, 0);
+        Padding = new Thickness(HorizontalPadding, 0, HorizontalPadding, 0);
         Background = Brushes.Transparent;
         Cursor = System.Windows.Input.Cursors.Hand;
 
         var nameLine = new StackPanel { Orientation = Orientation.Horizontal, Height = 14 };
         nameLine.Children.Add(_name);
         nameLine.Children.Add(_suffix);
-        _suffix.Margin = new Thickness(4, 0, 0, 0);
+        _suffix.Margin = new Thickness(SuffixGap, 0, 0, 0);
 
         _five = BarRow(1.0);
         _week = BarRow(WeeklyOpacity);
@@ -54,9 +57,9 @@ internal sealed class UsageColumn : Border
     public void Show(ColumnView v)
     {
         var fg = Theme.Foreground;
-        _name.Text = v.Name;
-        _name.Foreground = new SolidColorBrush(_brand);
         _suffix.Text = string.IsNullOrEmpty(v.Suffix) ? "" : "· " + v.Suffix;
+        _name.Text = Fits(v.Name) ? v.Name : v.ShortName;
+        _name.Foreground = new SolidColorBrush(_brand);
         _suffix.Foreground = v.Status switch
         {
             ColumnStatus.LoginNeeded => Theme.Warning,
@@ -68,6 +71,19 @@ internal sealed class UsageColumn : Border
         SetRow(_week, v.WeeklyPercent, v.WeeklyText, fg);
         _tip.Text = v.Tooltip;
     }
+
+    /// <summary>Whether the full name plus the current status fits on the name line without clipping.</summary>
+    private bool Fits(string name)
+    {
+        var width = TextWidth(_name, name);
+        if (_suffix.Text.Length > 0) width += SuffixGap + TextWidth(_suffix, _suffix.Text);
+        return width <= ColumnWidth - 2 * HorizontalPadding;
+    }
+
+    private double TextWidth(TextBlock style, string text) => new FormattedText(text,
+        System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+        new Typeface(style.FontFamily, style.FontStyle, style.FontWeight, style.FontStretch),
+        style.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(this).PixelsPerDip).WidthIncludingTrailingWhitespace;
 
     private static void SetRow((Border Track, Border Fill, TextBlock Label) row, double? pct, string text, Brush fg)
     {
