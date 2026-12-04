@@ -33,7 +33,9 @@ internal sealed class App : Application
         _mutex = new Mutex(true, @"Local\UsageGadget-7c1f", out var createdNew);
         if (!createdNew) return; // already running
 
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("Unhandled: " + e.ExceptionObject);
+        // Safety net for the log only: an unhandled exception on any thread still ends the process.
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            Log.Write($"Unhandled{(e.IsTerminating ? " (terminating)" : "")}: {e.ExceptionObject}");
         TaskScheduler.UnobservedTaskException += (_, e) => { Log.Write("Unobserved task: " + e.Exception); e.SetObserved(); };
 
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };

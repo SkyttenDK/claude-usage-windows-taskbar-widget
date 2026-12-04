@@ -13,7 +13,7 @@
     <AssemblyName>UsageGadget</AssemblyName>
     <Product>Usage Gadget</Product>
     <Description>Claude (work and personal), GPT and Gemini usage in the Windows taskbar</Description>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 

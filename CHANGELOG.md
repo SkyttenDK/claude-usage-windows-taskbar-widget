@@ -2,6 +2,30 @@
 
 Versioning is MAJOR.MEDIUM.MINOR. 1.0.0 means taken into use.
 
+## 0.2.1 (2026-12-04)
+
+### What users see
+
+- Fixed: the gadget could close itself a few seconds after the Gemini check (`agy /usage`)
+  timed out. A timed-out or failed Gemini check now only shows on the Gemini column (error, or
+  the last reading as stale) and is retried after 5 minutes; the other columns are not affected.
+
+### Under the hood
+
+- ConPty teardown: kill the job, close the pseudo console, then let the reader thread end on EOF.
+  The reader thread now owns the output pipe, disposes it itself and catches every exception;
+  before, `Run` could dispose the pipe under a blocked read, and the next read threw an
+  `ObjectDisposedException` that ended the process. Details in D15 in DECISIONS.md.
+- The job is now terminated after every run, not only on timeout, so leftover child processes
+  cannot keep the pseudo console open.
+- The crash log line now says when an unhandled exception is terminating. The
+  `UnhandledException` and `UnobservedTaskException` handlers only log; they do not keep the
+  gadget alive.
+- `ConPty.cs` is compiled into the test project. 4 new tests (55 in total): the reader survives
+  its stream being disposed during a blocked read (this test crashes the test host with the
+  0.2.0 code), a timed-out teardown leaves a blocked reader to end on its own, and real `PING.EXE`
+  runs for timeout and normal exit.
+
 ## 0.2.0 (2026-12-03)
 
 ### What users see

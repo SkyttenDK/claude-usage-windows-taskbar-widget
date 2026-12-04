@@ -24,9 +24,7 @@ internal static class ConPty
 
         IntPtr hpc = IntPtr.Zero, attrList = IntPtr.Zero, job = IntPtr.Zero;
         var pi = default(PROCESS_INFORMATION);
-        Thread? reader = null;
-        FileStream? readStream = null;
-        var buffer = new MemoryStream();
+        OutputReader? reader = null;
         try
         {
             // Wide enough that no report line wraps.
@@ -36,19 +34,8 @@ internal static class ConPty
             ptyIn.Dispose();
             ptyOut.Dispose();
 
-            readStream = new FileStream(outRead, FileAccess.Read, 4096, isAsync: false);
-            reader = new Thread(() =>
-            {
-                var chunk = new byte[4096];
-                try
-                {
-                    int n;
-                    while ((n = readStream!.Read(chunk, 0, chunk.Length)) > 0)
-                        if (buffer.Length < MaxOutputBytes) buffer.Write(chunk, 0, n);
-                }
-                catch (IOException) { /* pipe closed */ }
-            }) { IsBackground = true, Name = "conpty-reader" };
-            reader.Start();
+            // From here the reader owns the output pipe and disposes it when its thread ends.
+            reader = OutputReader.Start(new FileStream(outRead, FileAccess.Read, 4096, isAsync: false));
 
             var size = IntPtr.Zero;
             InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
@@ -88,20 +75,25 @@ internal static class ConPty
             ResumeThread(pi.hThread);
 
             var timedOut = WaitForSingleObject(pi.hProcess, (uint)timeout.TotalMilliseconds) != WAIT_OBJECT_0;
-            if (timedOut) TerminateJobObject(job, 1);
-            GetExitCodeProcess(pi.hProcess, out var exitCode);
 
-            // Closing the pseudo console flushes it and ends the reader with EOF.
+            // Teardown order: kill the whole tree first (on a normal exit this only removes
+            // leftovers; the exit code of a finished process is kept), then close the pseudo
+            // console, then let the reader end on its own with EOF. The output pipe stays open
+            // until every console client has disconnected, so the reader may outlive this call;
+            // it then disposes the pipe itself and is never disposed under.
+            TerminateJobObject(job, 1);
+            GetExitCodeProcess(pi.hProcess, out var exitCode);
             ClosePseudoConsole(hpc);
             hpc = IntPtr.Zero;
-            reader.Join(TimeSpan.FromSeconds(3));
+            reader.WaitForEnd(ReaderGrace);
 
-            return new Result(Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length), exitCode, timedOut);
+            return new Result(reader.Text(), exitCode, timedOut);
         }
         finally
         {
+            if (job != IntPtr.Zero) TerminateJobObject(job, 1);
             if (hpc != IntPtr.Zero) ClosePseudoConsole(hpc);
-            if (job != IntPtr.Zero) CloseHandle(job); // kills anything left in the job
+            if (job != IntPtr.Zero) CloseHandle(job);
             if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
             if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
             if (attrList != IntPtr.Zero)
@@ -112,8 +104,69 @@ internal static class ConPty
             inWrite.Dispose();
             ptyIn.Dispose();
             ptyOut.Dispose();
-            if (readStream != null) readStream.Dispose();
-            else outRead.Dispose();
+            if (reader == null) outRead.Dispose();
+        }
+    }
+
+    /// <summary>How long Run waits for the output pipe to close after the pseudo console is closed.</summary>
+    private static readonly TimeSpan ReaderGrace = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// Drains one pipe on a background thread until EOF. The thread owns the stream: it disposes it
+    /// when it ends, and no exception ever leaves it, because an unhandled exception on any thread
+    /// ends the whole gadget.
+    /// </summary>
+    internal sealed class OutputReader
+    {
+        private readonly Stream _stream;
+        private readonly MemoryStream _buffer = new();
+        private readonly Thread _thread;
+
+        /// <summary>What ended the read loop other than EOF, for diagnostics. Null after a clean EOF.</summary>
+        public Exception? Fault { get; private set; }
+
+        private OutputReader(Stream stream)
+        {
+            _stream = stream;
+            _thread = new Thread(Loop) { IsBackground = true, Name = "conpty-reader" };
+        }
+
+        public static OutputReader Start(Stream stream)
+        {
+            var r = new OutputReader(stream);
+            r._thread.Start();
+            return r;
+        }
+
+        public bool HasEnded => !_thread.IsAlive;
+
+        public bool WaitForEnd(TimeSpan timeout) => _thread.Join(timeout);
+
+        /// <summary>Everything read so far. Safe to call while the reader is still running.</summary>
+        public string Text()
+        {
+            lock (_buffer) return Encoding.UTF8.GetString(_buffer.GetBuffer(), 0, (int)_buffer.Length);
+        }
+
+        private void Loop()
+        {
+            var chunk = new byte[4096];
+            try
+            {
+                int n;
+                while ((n = _stream.Read(chunk, 0, chunk.Length)) > 0)
+                    lock (_buffer)
+                        if (_buffer.Length < MaxOutputBytes) _buffer.Write(chunk, 0, n);
+            }
+            catch (Exception ex)
+            {
+                // Pipe broken, stream disposed or read cancelled: all mean the output is over.
+                Fault = ex;
+            }
+            finally
+            {
+                try { _stream.Dispose(); } catch (Exception ex) { Fault ??= ex; }
+            }
         }
     }
 

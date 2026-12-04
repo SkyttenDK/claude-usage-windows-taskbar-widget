@@ -12,6 +12,8 @@
   <ItemGroup>
     <!-- The pure logic has no WPF or Win32 dependency, so it is compiled straight into the tests. -->
     <Compile Include="..\..\UsageGadget\Core\*.cs" Link="Core\%(Filename)%(Extension)" />
+    <!-- ConPty only uses kernel32, so its teardown is tested against real pipes and processes. -->
+    <Compile Include="..\..\UsageGadget\ConPty.cs" Link="ConPty.cs" />
   </ItemGroup>
 
   <ItemGroup>

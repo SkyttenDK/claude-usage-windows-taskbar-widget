@@ -301,3 +301,31 @@ Behaviour:
 **Why not more general (any number of accounts, configurable folders):** two fixed accounts is
 what is needed now. A list of folders in the registry would need a settings UI or manual registry
 edits, and no third account exists.
+
+### D15. ConPty teardown: the reader thread owns the output pipe (0.2.1)
+
+Incident 2026-12-04 00:33: `agy /usage` timed out, and 20 seconds later the gadget died with
+`ObjectDisposedException: Cannot access a closed file` in the ConPty reader thread.
+
+- **Cause, from the 0.2.0 code.** On timeout `Run` killed the job, closed the pseudo console,
+  waited 3 s for the reader and then disposed the read stream in `finally`, also when the reader
+  was still blocked in `Read`. The blocked native read itself was not interrupted (the
+  `SafeHandle` stays referenced while the call is in progress); when late output woke it, the
+  *next* `Read` threw `ObjectDisposedException`. The reader only caught `IOException`, so the
+  exception left the thread, and an unhandled exception on any thread ends a .NET process. The
+  `UnhandledException` handler only logged it.
+- **Why the pipe stayed open past the 3 s.** Since Windows 11 24H2 (build 26100)
+  `ClosePseudoConsole` returns at once, and the output pipe stays open until every console client
+  has disconnected
+  ([docs](https://learn.microsoft.com/en-us/windows/console/closepseudoconsole)). Which client
+  kept it open for 20 s here is not known: a hypothesis is an agy helper process outside our Job
+  Object.
+- **Fix.** Teardown order is always: terminate the job (on a normal exit this only removes
+  leftovers, the exit code is kept), close the pseudo console, wait up to 3 s for the reader to
+  hit EOF, return what was read so far. `Run` never disposes the read stream once the reader has
+  started: the reader disposes it when its thread ends, and catches every exception, so nothing
+  can leave the thread. A failed or timed-out run stays a normal `Failed` result for the Gemini
+  column (error or stale, 5-minute back-off, D5).
+- **Why not cancel the blocked read** (`CancelSynchronousIo` on the reader's native thread): it
+  races with the loop re-entering `Read` and needs a retry loop. A reader that outlives `Run`
+  costs one idle thread until the last client disconnects, which was 20 s in the incident.
