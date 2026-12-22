@@ -61,7 +61,7 @@ internal sealed class App : Application
 
     /// <summary>Column order on screen.</summary>
     private static IUsageProvider[] CreateProviders() =>
-        [ClaudeProvider.Work(), ClaudeProvider.Personal(), new CodexProvider(), new GeminiProvider()];
+        [ClaudeProvider.Work(), ClaudeProvider.Personal(), ClaudeProvider.Extra(), new CodexProvider(), new GeminiProvider()];
 
     public void SetMonitorMode(MonitorMode mode)
     {
@@ -70,7 +70,7 @@ internal sealed class App : Application
     }
 
     /// <summary>
-    /// Shows or hides optional columns (the personal Claude account appears once it is signed in),
+    /// Shows or hides optional columns (the personal and extra Claude accounts appear once signed in),
     /// then opens a gadget on each taskbar the monitor setting asks for and closes the rest.
     /// </summary>
     private void Reconcile()

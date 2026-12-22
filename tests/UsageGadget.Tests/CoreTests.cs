@@ -294,6 +294,7 @@ public class ClaudeAccountTests
     [Theory]
     [InlineData(ProviderKind.ClaudeWork, "Claude Work", "Claude W")]
     [InlineData(ProviderKind.ClaudePersonal, "Claude Personal", "Claude P")]
+    [InlineData(ProviderKind.ClaudeExtra, "Claude Extra", "Claude E")]
     [InlineData(ProviderKind.Codex, "GPT", "GPT")]
     [InlineData(ProviderKind.Gemini, "Gemini", "Gemini")]
     public void Columns_have_a_full_and_a_short_label(ProviderKind kind, string full, string shortName)
@@ -306,13 +307,17 @@ public class ClaudeAccountTests
         Assert.Equal(shortName, v.ShortName);
     }
 
-    [Fact]
-    public void Personal_login_hint_names_its_own_folder()
+    [Theory]
+    [InlineData(ProviderKind.ClaudePersonal, ".claude-personal")]
+    [InlineData(ProviderKind.ClaudeExtra, ".claude-claude2")]
+    public void Optional_account_login_hint_names_its_own_folder(ProviderKind kind, string folder)
     {
-        var s = new ProviderSlot(ProviderKind.ClaudePersonal);
+        var s = new ProviderSlot(kind);
         s.Begin(T0);
         s.Complete(FetchResult.Login("Claude token has expired"), T0);
-        Assert.Contains(".claude-personal", ColumnView.From(s, T0, TimeZoneInfo.Utc).Tooltip);
+        var tooltip = ColumnView.From(s, T0, TimeZoneInfo.Utc).Tooltip;
+        Assert.Contains($"CLAUDE_CONFIG_DIR set to {folder}", tooltip);
+        Assert.Contains($"for the {folder} folder", tooltip);
     }
 
     [Fact]

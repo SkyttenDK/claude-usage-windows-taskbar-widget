@@ -2,6 +2,24 @@
 
 Versioning is MAJOR.MEDIUM.MINOR. 1.0.0 means taken into use.
 
+## 0.3.0 (2026-12-22)
+
+### What users see
+
+- A third Claude column, **Claude Extra**, for the Claude Code sign-in in the `.claude-claude2`
+  folder. Five columns in all: Claude Work, Claude Personal, Claude Extra, GPT, Gemini.
+- It works like Claude Personal: hidden until that folder holds a sign-in, appears within a few
+  seconds after signing in, shortens to "Claude E" when the name and status do not fit, and its
+  "login" click runs `claude auth login` for its own folder only.
+- With all five columns the gadget is 590 px wide at 100% scaling (472 px with four).
+
+### Under the hood
+
+- New `ProviderKind.ClaudeExtra` and `ClaudeProvider.Extra()`, the same optional-folder provider
+  as the personal account. Own polling slot, own 429 wait.
+- The two folder-based login hints share one helper.
+- Decision D16 in DECISIONS.md. 2 new test cases (57 in total).
+
 ## 0.2.1 (2026-12-04)
 
 ### What users see

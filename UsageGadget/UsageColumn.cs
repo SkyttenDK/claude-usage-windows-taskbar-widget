@@ -26,7 +26,7 @@ internal sealed class UsageColumn : Border
     {
         _brand = kind switch
         {
-            ProviderKind.ClaudeWork or ProviderKind.ClaudePersonal => Color.FromRgb(0xD9, 0x77, 0x57),
+            ProviderKind.ClaudeWork or ProviderKind.ClaudePersonal or ProviderKind.ClaudeExtra => Color.FromRgb(0xD9, 0x77, 0x57),
             ProviderKind.Codex => Color.FromRgb(0x10, 0xA3, 0x7F),
             _ => Color.FromRgb(0x42, 0x85, 0xF4),
         };

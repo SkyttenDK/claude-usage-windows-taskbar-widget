@@ -118,7 +118,7 @@ internal abstract class TokenProvider : IUsageProvider
 
 /// <summary>
 /// One Claude Code account, identified by its config folder. Claude Code keeps
-/// .credentials.json in the folder CLAUDE_CONFIG_DIR names, so two folders hold two sign-ins.
+/// .credentials.json in the folder CLAUDE_CONFIG_DIR names, so each folder holds its own sign-in.
 /// </summary>
 internal sealed class ClaudeProvider : TokenProvider
 {
@@ -143,13 +143,17 @@ internal sealed class ClaudeProvider : TokenProvider
     public static ClaudeProvider Personal() => new(ProviderKind.ClaudePersonal,
         Path.Combine(Home, ".claude-personal"), optional: true);
 
+    /// <summary>%USERPROFILE%\.claude-claude2. Hidden until that folder holds a sign-in.</summary>
+    public static ClaudeProvider Extra() => new(ProviderKind.ClaudeExtra,
+        Path.Combine(Home, ".claude-claude2"), optional: true);
+
     public override ProviderKind Kind { get; }
     protected override string ProductName => "Claude";
     protected override string CredentialPath => Path.Combine(_configDir, ".credentials.json");
 
     public override bool IsAvailable => !_optional || File.Exists(CredentialPath);
 
-    // The personal sign-in must land in its own folder; cmd's `set "NAME=value"` survives spaces in the path.
+    // An optional account's sign-in must land in its own folder; cmd's `set "NAME=value"` survives spaces in the path.
     public override string LoginCommand => _optional
         ? $"set \"CLAUDE_CONFIG_DIR={_configDir}\" && claude auth login"
         : "claude auth login";

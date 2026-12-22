@@ -1,13 +1,13 @@
 # Usage Gadget
 
-A small Windows 11 taskbar gadget that shows Claude (a work and a personal account), GPT (Codex)
-and Gemini (Antigravity) usage: the 5-hour window and the weekly window, with time left until each
-resets.
+A small Windows 11 taskbar gadget that shows Claude (a work, a personal and an extra account), GPT
+(Codex) and Gemini (Antigravity) usage: the 5-hour window and the weekly window, with time left
+until each resets.
 
 ```
-Claude Work          Claude P · login     GPT                  Gemini
-▬▬▭▭▭ 42% · 2h10     ▬▭▭▭▭ 12% · 4h05     ▭▭▭▭▭ –              ▬▭▭▭▭ 24% · 2h53
-▬▭▭▭▭ 18% · 3d       ▬▭▭▭▭ 9% · 5d        ▬▭▭▭▭ 12% · 6d       ▬▬▭▭▭ 32% · 6d
+Claude Work          Claude P · login     Claude Extra         GPT                  Gemini
+▬▬▭▭▭ 42% · 2h10     ▬▭▭▭▭ 12% · 4h05     ▬▬▬▭▭ 61% · 1h20     ▭▭▭▭▭ –              ▬▭▭▭▭ 24% · 2h53
+▬▭▭▭▭ 18% · 3d       ▬▭▭▭▭ 9% · 5d        ▬▬▭▭▭ 35% · 4d       ▬▭▭▭▭ 12% · 6d       ▬▬▭▭▭ 32% · 6d
 ```
 
 Fork of [Zrnik/claude-usage-windows-taskbar-widget](https://github.com/Zrnik/claude-usage-windows-taskbar-widget)
@@ -37,17 +37,24 @@ Requirements on each PC, signed in as the same user that runs the gadget:
 |---|---|---|
 | Claude Work | Claude Code signed in (`claude auth login`) | `%USERPROFILE%\.claude\.credentials.json` (or `%CLAUDE_CONFIG_DIR%`) |
 | Claude Personal (optional) | Claude Code signed in to the second config folder, see below | `%USERPROFILE%\.claude-personal\.credentials.json` |
+| Claude Extra (optional) | Claude Code signed in to the third config folder, see below | `%USERPROFILE%\.claude-claude2\.credentials.json` |
 | GPT | Codex CLI signed in with ChatGPT (`codex login`) and `cli_auth_credentials_store = "file"` in `%USERPROFILE%\.codex\config.toml` | `%USERPROFILE%\.codex\auth.json` (or `%CODEX_HOME%`) |
 | Gemini | Antigravity CLI `agy` installed and signed in | `agy --print /usage`, run hidden |
 
 The `cli_auth_credentials_store` line must sit above the first `[section]` in `config.toml`.
 
-### Second Claude account
+### More Claude accounts
 
 Claude Code keeps each account's sign-in in its own config folder, chosen with the
-`CLAUDE_CONFIG_DIR` environment variable. The personal column reads
-`%USERPROFILE%\.claude-personal` and stays hidden until that folder holds a sign-in, so a PC with
-only one account shows three columns. To add it, in PowerShell as your normal user (no elevation):
+`CLAUDE_CONFIG_DIR` environment variable. Two optional columns read their own folder and stay
+hidden until that folder holds a sign-in, so a PC with only one account shows three columns:
+
+| Column | Folder |
+|---|---|
+| Claude Personal | `%USERPROFILE%\.claude-personal` |
+| Claude Extra | `%USERPROFILE%\.claude-claude2` |
+
+To add one, in PowerShell as your normal user (no elevation), with the folder from the table:
 
 ```powershell
 $env:CLAUDE_CONFIG_DIR = "$env:USERPROFILE\.claude-personal"; claude auth login; Remove-Item Env:CLAUDE_CONFIG_DIR

@@ -329,3 +329,21 @@ Incident 2026-12-04 00:33: `agy /usage` timed out, and 20 seconds later the gadg
 - **Why not cancel the blocked read** (`CancelSynchronousIo` on the reader's native thread): it
   races with the loop re-entering `Read` and needs a retry loop. A reader that outlives `Run`
   costs one idle thread until the last client disconnects, which was 20 s in the incident.
+
+### D16. A third Claude account, Claude Extra (0.3.0)
+
+Columns, left to right: Claude Work, Claude Personal, **Claude Extra**, GPT, Gemini.
+
+- Claude Extra reads `%USERPROFILE%\.claude-claude2\.credentials.json`. Everything in D14 holds
+  for it: optional and hidden until signed in, its own polling slot, login click scoped to its
+  own folder with `CLAUDE_CONFIG_DIR`, the Claude colour, short label "Claude E".
+- **Why `.claude-claude2` and not a new `.claude-extra`:** on the main PC that account was already
+  signed in to three config folders, and `.claude-claude2` is the one in daily use (its token was
+  refreshed the day before this change; the others were weeks old). The gadget never refreshes
+  tokens (D2), so it must read the folder Claude Code keeps fresh. A new folder would show
+  "login" within hours.
+- **Placed after Claude Personal** so the existing columns keep their positions.
+- **Width.** Five columns are 590 px at 100% scaling. D14 measured 661 px free on the main
+  monitor, so this leaves about 71 px, or roughly three more running apps in the centred taskbar.
+  On a smaller or busier taskbar the gadget can overlap the taskbar buttons; with no Extra
+  sign-in on a PC the gadget stays at four or three columns.

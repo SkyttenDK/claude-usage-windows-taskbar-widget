@@ -19,6 +19,7 @@ public sealed record ColumnView(
     {
         ProviderKind.ClaudeWork => "Claude Work",
         ProviderKind.ClaudePersonal => "Claude Personal",
+        ProviderKind.ClaudeExtra => "Claude Extra",
         ProviderKind.Codex => "GPT",
         _ => "Gemini",
     };
@@ -28,6 +29,7 @@ public sealed record ColumnView(
     {
         ProviderKind.ClaudeWork => "Claude W",
         ProviderKind.ClaudePersonal => "Claude P",
+        ProviderKind.ClaudeExtra => "Claude E",
         _ => DisplayName(kind),
     };
 
@@ -95,6 +97,7 @@ public sealed record ColumnView(
     {
         ProviderKind.ClaudeWork => "Claude Work (Claude Code sign-in, default config folder)",
         ProviderKind.ClaudePersonal => "Claude Personal (Claude Code sign-in in the .claude-personal folder)",
+        ProviderKind.ClaudeExtra => "Claude Extra (Claude Code sign-in in the .claude-claude2 folder)",
         ProviderKind.Codex => "GPT (Codex sign-in)",
         _ => "Gemini (Antigravity CLI)",
     };
@@ -103,12 +106,15 @@ public sealed record ColumnView(
     {
         ProviderKind.ClaudeWork =>
             $"{message}.\nUsing Claude Code refreshes the token by itself.\nClick to run 'claude auth login'.",
-        ProviderKind.ClaudePersonal =>
-            $"{message}.\nUsing Claude Code with CLAUDE_CONFIG_DIR set to .claude-personal refreshes the token by itself.\n" +
-            "Click to run 'claude auth login' for the .claude-personal folder.",
+        ProviderKind.ClaudePersonal => FolderLoginHint(message, ".claude-personal"),
+        ProviderKind.ClaudeExtra => FolderLoginHint(message, ".claude-claude2"),
         ProviderKind.Codex =>
             $"{message}.\nUsing Codex refreshes the token by itself. Codex must store its login in a file:\n" +
             "cli_auth_credentials_store = \"file\" in config.toml.\nClick to run 'codex login'.",
         _ => $"{message}.\nClick to open agy and sign in.",
     };
+
+    private static string FolderLoginHint(string message, string folder) =>
+        $"{message}.\nUsing Claude Code with CLAUDE_CONFIG_DIR set to {folder} refreshes the token by itself.\n" +
+        $"Click to run 'claude auth login' for the {folder} folder.";
 }
