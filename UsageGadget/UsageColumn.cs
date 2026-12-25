@@ -9,10 +9,10 @@ namespace UsageGadget;
 /// <summary>One provider: a name line and two rows of bar plus text (5-hour, weekly).</summary>
 internal sealed class UsageColumn : Border
 {
-    /// <summary>Same per-column width as the three-column 0.1.x layout (355 px / 3).</summary>
-    public const double ColumnWidth = 118;
-    private const double HorizontalPadding = 5, SuffixGap = 4;
-    private const double BarWidth = 40, BarHeight = 4;
+    /// <summary>Just fits the widest row, "100% · 4h59" (55 px), next to the bar.</summary>
+    public const double ColumnWidth = 100;
+    private const double HorizontalPadding = 4, SuffixGap = 4;
+    private const double BarWidth = 32, BarHeight = 4, BarGap = 4;
     private const double WeeklyOpacity = 0.6, DimmedOpacity = 0.45;
 
     private readonly Color _brand;
@@ -117,7 +117,7 @@ internal sealed class UsageColumn : Border
     private static FrameworkElement Row((Border Track, Border Fill, TextBlock Label) r)
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Height = 13 };
-        r.Label.Margin = new Thickness(5, 0, 0, 0);
+        r.Label.Margin = new Thickness(BarGap, 0, 0, 0);
         panel.Children.Add(r.Track);
         panel.Children.Add(r.Label);
         return panel;

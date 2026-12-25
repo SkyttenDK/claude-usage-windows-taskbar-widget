@@ -21,7 +21,8 @@ public sealed record ColumnView(
         ProviderKind.ClaudePersonal => "Claude Personal",
         ProviderKind.ClaudeExtra => "Claude Extra",
         ProviderKind.Codex => "GPT",
-        _ => "Gemini",
+        ProviderKind.AntigravityOther => "AG Claude/GPT",
+        _ => "AG Gemini",
     };
 
     /// <summary>Used when the full name plus status does not fit the column.</summary>
@@ -30,13 +31,15 @@ public sealed record ColumnView(
         ProviderKind.ClaudeWork => "Claude W",
         ProviderKind.ClaudePersonal => "Claude P",
         ProviderKind.ClaudeExtra => "Claude E",
+        ProviderKind.AntigravityOther => "AG C/GPT",
         _ => DisplayName(kind),
     };
 
-    public static ColumnView From(ProviderSlot slot, DateTimeOffset now, TimeZoneInfo zone)
+    /// <summary><paramref name="kind"/> is the column; AntigravityOther reads the Gemini slot's second quota.</summary>
+    public static ColumnView From(ProviderKind kind, ProviderSlot slot, DateTimeOffset now, TimeZoneInfo zone)
     {
-        var name = DisplayName(slot.Kind);
-        var reading = slot.LastGood;
+        var name = DisplayName(kind);
+        var reading = kind == ProviderKind.AntigravityOther ? slot.LastGood?.Other : slot.LastGood;
         var age = slot.LastGoodAt is { } at ? now - at : (TimeSpan?)null;
         var stale = age > ProviderSlot.StaleAfter;
 
@@ -62,7 +65,7 @@ public sealed record ColumnView(
             _ => "",
         };
 
-        var lines = new List<string> { ProviderTitle(slot.Kind) };
+        var lines = new List<string> { ProviderTitle(kind) };
         if (reading != null)
         {
             lines.Add(Format.WindowDetail("5-hour", reading.FiveHour, now, zone));
@@ -74,7 +77,7 @@ public sealed record ColumnView(
         {
             lines.Add("Reading usage…");
         }
-        if (status is ColumnStatus.LoginNeeded) lines.Add(LoginHint(slot.Kind, slot.Message));
+        if (status is ColumnStatus.LoginNeeded) lines.Add(LoginHint(kind, slot.Message));
         else if (status is ColumnStatus.Offline or ColumnStatus.Error or ColumnStatus.Stale &&
                  !string.IsNullOrEmpty(slot.Message))
             lines.Add(slot.Message);
@@ -82,7 +85,7 @@ public sealed record ColumnView(
 
         return new ColumnView(
             name,
-            ShortDisplayName(slot.Kind),
+            ShortDisplayName(kind),
             suffix,
             status,
             Dimmed: reading != null && status != ColumnStatus.Ok,
@@ -99,7 +102,8 @@ public sealed record ColumnView(
         ProviderKind.ClaudePersonal => "Claude Personal (Claude Code sign-in in the .claude-personal folder)",
         ProviderKind.ClaudeExtra => "Claude Extra (Claude Code sign-in in the .claude-claude2 folder)",
         ProviderKind.Codex => "GPT (Codex sign-in)",
-        _ => "Gemini (Antigravity CLI)",
+        ProviderKind.AntigravityOther => "Claude and GPT models in Antigravity (Antigravity CLI)",
+        _ => "Gemini models in Antigravity (Antigravity CLI)",
     };
 
     private static string LoginHint(ProviderKind kind, string message) => kind switch

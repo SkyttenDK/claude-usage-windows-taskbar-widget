@@ -1,11 +1,16 @@
 namespace UsageGadget.Core;
 
-public enum ProviderKind { ClaudeWork, ClaudePersonal, ClaudeExtra, Codex, Gemini }
+/// <summary>One column each. AntigravityOther is the second quota in the Gemini column's agy report.</summary>
+public enum ProviderKind { ClaudeWork, ClaudePersonal, ClaudeExtra, Codex, Gemini, AntigravityOther }
 
 /// <summary>One quota window. Percent is the share used (0 to 100).</summary>
 public sealed record UsageWindow(double Percent, DateTimeOffset? ResetsAt);
 
-public sealed record UsageReading(UsageWindow? FiveHour, UsageWindow? Weekly, string? Detail = null);
+/// <summary><paramref name="Other"/> is a second quota from the same report, shown in its own column.</summary>
+public sealed record UsageReading(UsageWindow? FiveHour, UsageWindow? Weekly, string? Detail = null, UsageReading? Other = null)
+{
+    public bool IsUsed => FiveHour?.Percent > 0 || Weekly?.Percent > 0;
+}
 
 public enum FetchOutcome { Ok, LoginNeeded, Offline, RateLimited, Error }
 

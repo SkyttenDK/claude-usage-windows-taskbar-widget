@@ -127,12 +127,12 @@ internal sealed class GadgetWindow : Window
     {
         var now = DateTimeOffset.UtcNow;
         foreach (var (kind, column) in _columns)
-            column.Show(ColumnView.From(_service.Slot(kind), now, TimeZoneInfo.Local));
+            column.Show(ColumnView.From(kind, _service.Slot(kind), now, TimeZoneInfo.Local));
     }
 
     private void OnColumnClick(ProviderKind kind)
     {
-        if (ColumnView.From(_service.Slot(kind), DateTimeOffset.UtcNow, TimeZoneInfo.Local).Status == ColumnStatus.LoginNeeded)
+        if (ColumnView.From(kind, _service.Slot(kind), DateTimeOffset.UtcNow, TimeZoneInfo.Local).Status == ColumnStatus.LoginNeeded)
             _service.StartLogin(kind);
         else
             _service.RefreshNow(kind);

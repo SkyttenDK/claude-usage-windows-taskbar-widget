@@ -2,6 +2,28 @@
 
 Versioning is MAJOR.MEDIUM.MINOR. 1.0.0 means taken into use.
 
+## 0.4.0 (2026-12-25)
+
+### What users see
+
+- New column **AG Claude/GPT**: Antigravity's separate quota for the Claude and GPT models it offers.
+  It is hidden while that quota is unused, appears within a few minutes of use and shortens to
+  "AG C/GPT" when the name and status do not fit.
+- **Gemini** is now called **AG Gemini**, because it shows the Gemini models quota in Antigravity,
+  not the Gemini app.
+- More compact: columns are 100 px wide instead of 118 px at 100% scaling. Five columns take 500 px
+  (590 px before), six take 600 px.
+
+### Under the hood
+
+- Both AG columns come from one `agy /usage` run and one polling slot, so there are no extra calls.
+  Clicking either one refreshes both.
+- The parser reads the "Claude and GPT models" rows into `UsageReading.Other`. `ColumnView.From` now
+  takes the column kind, since two columns can share a slot.
+- `--probe` also reports the second quota and whether its column is shown.
+- Decision D17 in DECISIONS.md. 4 new test cases (61 in total), one with agy 1.6.4 output, which
+  leaves the reset time of an unused quota empty.
+
 ## 0.3.0 (2026-12-22)
 
 ### What users see

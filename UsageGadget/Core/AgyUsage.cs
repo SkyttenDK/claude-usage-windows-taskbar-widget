@@ -13,11 +13,12 @@ namespace UsageGadget.Core;
 public static partial class AgyUsage
 {
     public const string GeminiGroup = "Gemini Models";
+    public const string OtherGroup = "Claude and GPT";
 
     public static FetchResult Parse(string rawOutput, TimeZoneInfo localZone)
     {
         var text = Sanitize(rawOutput);
-        UsageWindow? five = null, week = null;
+        UsageWindow? five = null, week = null, otherFive = null, otherWeek = null;
         var others = new List<string>();
         var rows = 0;
 
@@ -38,6 +39,11 @@ public static partial class AgyUsage
             }
             else
             {
+                if (label.StartsWith(OtherGroup, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (label.Contains("Five Hour", StringComparison.OrdinalIgnoreCase)) otherFive ??= window;
+                    else if (label.Contains("Weekly", StringComparison.OrdinalIgnoreCase)) otherWeek ??= window;
+                }
                 others.Add($"{label.Replace(" Remaining", "", StringComparison.OrdinalIgnoreCase)}: {window.Percent:0}% used");
             }
         }
@@ -53,7 +59,8 @@ public static partial class AgyUsage
             return FetchResult.Failed("agy reported no Gemini quota");
 
         return FetchResult.Success(new UsageReading(five, week,
-            others.Count > 0 ? "Also in Antigravity: " + string.Join("; ", others) : null));
+            others.Count > 0 ? "Also in Antigravity: " + string.Join("; ", others) : null,
+            otherFive != null || otherWeek != null ? new UsageReading(otherFive, otherWeek) : null));
     }
 
     /// <summary>

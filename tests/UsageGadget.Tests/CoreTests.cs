@@ -132,6 +132,47 @@ public class AgyTests
     }
 
     [Fact]
+    public void Unused_claude_and_gpt_quota_is_read_but_not_marked_used()
+    {
+        // agy 1.6.4 on 2026-12-25 leaves the reset of an unused bucket empty (1.5.21 printed the epoch).
+        var r = AgyUsage.Parse(
+            "Gemini Models\tWeekly Limit Remaining\t95%\t2026-12-28T20:46:21Z\n" +
+            "Gemini Models\tFive Hour Limit Remaining\t85%\t2026-12-25T05:04:47Z\n" +
+            "Claude and GPT models\tWeekly Limit Remaining\t100%\t\n" +
+            "Claude and GPT models\tFive Hour Limit Remaining\t100%\t\n", Utc);
+        Assert.Equal(new UsageWindow(0, null), r.Reading!.Other!.FiveHour);
+        Assert.Equal(new UsageWindow(0, null), r.Reading.Other.Weekly);
+        Assert.False(r.Reading.Other.IsUsed);
+        Assert.True(r.Reading.IsUsed);
+    }
+
+    [Fact]
+    public void Used_claude_and_gpt_quota_gets_its_own_column_from_the_gemini_slot()
+    {
+        var now = new DateTimeOffset(2026, 12, 2, 20, 0, 0, TimeSpan.Zero);
+        var r = AgyUsage.Parse(
+            "Gemini Models\tWeekly Limit Remaining\t68%\t2026-12-08T20:05:29Z\n" +
+            "Gemini Models\tFive Hour Limit Remaining\t76%\t2026-12-02T22:21:50Z\n" +
+            "Claude and GPT models\tWeekly Limit Remaining\t90%\t2026-12-07T20:30:00Z\n" +
+            "Claude and GPT models\tFive Hour Limit Remaining\t60%\t2026-12-02T23:10:00Z\n", Utc);
+        Assert.True(r.Reading!.Other!.IsUsed);
+
+        var slot = new ProviderSlot(ProviderKind.Gemini);
+        slot.Begin(now);
+        slot.Complete(r, now);
+        var gemini = ColumnView.From(ProviderKind.Gemini, slot, now, Utc);
+        var other = ColumnView.From(ProviderKind.AntigravityOther, slot, now, Utc);
+        Assert.Equal("24% · 2h21", gemini.FiveHourText);
+        Assert.Equal("40% · 3h10", other.FiveHourText);
+        Assert.Equal("10% · 5d", other.WeeklyText);
+        Assert.StartsWith("Claude and GPT models in Antigravity", other.Tooltip);
+    }
+
+    [Fact]
+    public void Report_without_a_claude_and_gpt_group_has_no_other_quota() =>
+        Assert.Null(AgyUsage.Parse("Gemini Models\tFive Hour Limit Remaining\t76%\t2026-12-02T22:21:50Z\n", Utc).Reading!.Other);
+
+    [Fact]
     public void Parses_pseudo_console_output_with_escape_codes_and_cursor_moves()
     {
         var pty = "\x1b[?9001h\x1b[?1004h\x1b[?25l\x1b[2J\x1b[m\x1b[H" +
@@ -260,14 +301,14 @@ public class SlotTests
         s.Begin(T0.AddMinutes(5));
         s.Complete(FetchResult.Offline("No connection"), T0.AddMinutes(5));
 
-        var v = ColumnView.From(s, T0.AddMinutes(6), TimeZoneInfo.Utc);
+        var v = ColumnView.From(s.Kind, s, T0.AddMinutes(6), TimeZoneInfo.Utc);
         Assert.Equal(ColumnStatus.Offline, v.Status);
         Assert.True(v.Dimmed);
         Assert.Equal(10, v.FiveHourPercent);
 
         s.Begin(T0.AddMinutes(20));
         s.Complete(FetchResult.Failed("HTTP 500"), T0.AddMinutes(20));
-        var stale = ColumnView.From(s, T0.AddMinutes(23), TimeZoneInfo.Utc);
+        var stale = ColumnView.From(s.Kind, s, T0.AddMinutes(23), TimeZoneInfo.Utc);
         Assert.Equal(ColumnStatus.Stale, stale.Status);
         Assert.Equal("23m", stale.Suffix);
     }
@@ -278,7 +319,7 @@ public class SlotTests
         var s = new ProviderSlot(ProviderKind.ClaudeWork);
         s.Begin(T0);
         s.Complete(FetchResult.Login("Claude token has expired"), T0);
-        var v = ColumnView.From(s, T0, TimeZoneInfo.Utc);
+        var v = ColumnView.From(s.Kind, s, T0, TimeZoneInfo.Utc);
         Assert.Equal(ColumnStatus.LoginNeeded, v.Status);
         Assert.Equal("login", v.Suffix);
         Assert.Equal("–", v.FiveHourText);
@@ -296,13 +337,14 @@ public class ClaudeAccountTests
     [InlineData(ProviderKind.ClaudePersonal, "Claude Personal", "Claude P")]
     [InlineData(ProviderKind.ClaudeExtra, "Claude Extra", "Claude E")]
     [InlineData(ProviderKind.Codex, "GPT", "GPT")]
-    [InlineData(ProviderKind.Gemini, "Gemini", "Gemini")]
+    [InlineData(ProviderKind.Gemini, "AG Gemini", "AG Gemini")]
+    [InlineData(ProviderKind.AntigravityOther, "AG Claude/GPT", "AG C/GPT")]
     public void Columns_have_a_full_and_a_short_label(ProviderKind kind, string full, string shortName)
     {
         var s = new ProviderSlot(kind);
         s.Begin(T0);
         s.Complete(FetchResult.Success(Reading), T0);
-        var v = ColumnView.From(s, T0, TimeZoneInfo.Utc);
+        var v = ColumnView.From(s.Kind, s, T0, TimeZoneInfo.Utc);
         Assert.Equal(full, v.Name);
         Assert.Equal(shortName, v.ShortName);
     }
@@ -315,7 +357,7 @@ public class ClaudeAccountTests
         var s = new ProviderSlot(kind);
         s.Begin(T0);
         s.Complete(FetchResult.Login("Claude token has expired"), T0);
-        var tooltip = ColumnView.From(s, T0, TimeZoneInfo.Utc).Tooltip;
+        var tooltip = ColumnView.From(s.Kind, s, T0, TimeZoneInfo.Utc).Tooltip;
         Assert.Contains($"CLAUDE_CONFIG_DIR set to {folder}", tooltip);
         Assert.Contains($"for the {folder} folder", tooltip);
     }

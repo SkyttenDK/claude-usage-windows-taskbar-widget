@@ -70,7 +70,8 @@ internal sealed class App : Application
     }
 
     /// <summary>
-    /// Shows or hides optional columns (the personal and extra Claude accounts appear once signed in),
+    /// Shows or hides optional columns (the personal and extra Claude accounts appear once signed in,
+    /// Antigravity's Claude and GPT quota once it is used),
     /// then opens a gadget on each taskbar the monitor setting asks for and closes the rest.
     /// </summary>
     private void Reconcile()
@@ -116,6 +117,10 @@ internal sealed class App : Application
                 var now = DateTimeOffset.UtcNow;
                 sb.Append($"  row 1: {Format.FiveHour(reading.FiveHour, now)}\n  row 2: {Format.Weekly(reading.Weekly, now)}\n");
                 if (reading.Detail != null) sb.Append($"  {reading.Detail}\n");
+                if (reading.Other is { } other)
+                    sb.Append($"\n{ColumnView.DisplayName(ProviderKind.AntigravityOther)}: " +
+                              $"{(other.IsUsed ? "column shown" : "unused, column hidden")}\n" +
+                              $"  row 1: {Format.FiveHour(other.FiveHour, now)}\n  row 2: {Format.Weekly(other.Weekly, now)}\n");
             }
         }
         File.WriteAllText(Path.Combine(DataDir, "probe.txt"), sb.ToString());
@@ -254,7 +259,7 @@ internal sealed class UsageService
         _providers = providers;
         _items = providers.ToDictionary(p => p.Kind, p => (p, new ProviderSlot(p.Kind)));
         _dispatcher = dispatcher;
-        VisibleKinds = providers.Where(p => p.IsAvailable).Select(p => p.Kind).ToList();
+        VisibleKinds = FindVisible();
     }
 
     /// <summary>Data or countdowns changed: redraw.</summary>
@@ -265,13 +270,26 @@ internal sealed class UsageService
 
     public IReadOnlyList<ProviderKind> VisibleKinds { get; private set; }
 
-    public ProviderSlot Slot(ProviderKind kind) => _items[kind].Slot;
+    public ProviderSlot Slot(ProviderKind kind) => Item(kind).Slot;
+
+    /// <summary>The Antigravity Claude and GPT column has no provider of its own: the Gemini one fetches both.</summary>
+    private (IUsageProvider Provider, ProviderSlot Slot) Item(ProviderKind kind) =>
+        _items[kind == ProviderKind.AntigravityOther ? ProviderKind.Gemini : kind];
+
+    private List<ProviderKind> FindVisible()
+    {
+        var visible = _providers.Where(p => p.IsAvailable).Select(p => p.Kind).ToList();
+        if (Slot(ProviderKind.AntigravityOther).LastGood?.Other is { IsUsed: true }) visible.Add(ProviderKind.AntigravityOther);
+        return visible;
+    }
 
     public void UpdateAvailability()
     {
-        var visible = _providers.Where(p => p.IsAvailable).Select(p => p.Kind).ToList();
+        var visible = FindVisible();
         if (visible.SequenceEqual(VisibleKinds)) return;
-        foreach (var kind in visible.Except(VisibleKinds)) _items[kind].Slot.ForceNext(DateTimeOffset.UtcNow);
+        // The Antigravity Claude and GPT column appears because its reading just arrived: nothing to fetch.
+        foreach (var kind in visible.Except(VisibleKinds).Where(k => k != ProviderKind.AntigravityOther))
+            Slot(kind).ForceNext(DateTimeOffset.UtcNow);
         VisibleKinds = visible;
         ColumnsChanged?.Invoke();
         if (_timer != null) Tick();
@@ -289,7 +307,7 @@ internal sealed class UsageService
         var now = DateTimeOffset.UtcNow;
         foreach (var kind in VisibleKinds)
         {
-            var (provider, slot) = _items[kind];
+            var (provider, slot) = Item(kind);
             if (slot.IsDue(now)) _ = RunAsync(provider, slot);
         }
         Changed?.Invoke(); // countdowns and ages move even without new data
@@ -315,7 +333,7 @@ internal sealed class UsageService
 
     public void RefreshNow(ProviderKind kind)
     {
-        var (provider, slot) = _items[kind];
+        var (provider, slot) = Item(kind);
         if (slot.TryRequestNow(DateTimeOffset.UtcNow)) _ = RunAsync(provider, slot);
     }
 
@@ -327,7 +345,7 @@ internal sealed class UsageService
     /// <summary>Opens a visible terminal with the CLI's own sign-in; re-reads as soon as it closes.</summary>
     public void StartLogin(ProviderKind kind)
     {
-        var (provider, slot) = _items[kind];
+        var (provider, slot) = Item(kind);
         try
         {
             // cmd strips the outer quotes and runs the rest, so a command may hold its own quotes and &&.

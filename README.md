@@ -1,13 +1,13 @@
 # Usage Gadget
 
 A small Windows 11 taskbar gadget that shows Claude (a work, a personal and an extra account), GPT
-(Codex) and Gemini (Antigravity) usage: the 5-hour window and the weekly window, with time left
-until each resets.
+(Codex) and Antigravity (Gemini models, and Claude and GPT models) usage: the 5-hour window and the
+weekly window, with time left until each resets.
 
 ```
-Claude Work          Claude P · login     Claude Extra         GPT                  Gemini
-▬▬▭▭▭ 42% · 2h10     ▬▭▭▭▭ 12% · 4h05     ▬▬▬▭▭ 61% · 1h20     ▭▭▭▭▭ –              ▬▭▭▭▭ 24% · 2h53
-▬▭▭▭▭ 18% · 3d       ▬▭▭▭▭ 9% · 5d        ▬▬▭▭▭ 35% · 4d       ▬▭▭▭▭ 12% · 6d       ▬▬▭▭▭ 32% · 6d
+Claude Work         Claude P · login    Claude Extra        GPT                 AG Gemini           AG Claude/GPT
+▬▬▭▭ 42% · 2h10     ▬▭▭▭ 12% · 4h05     ▬▬▭▭ 61% · 1h20     ▭▭▭▭ –              ▬▭▭▭ 24% · 2h53     ▬▬▭▭ 40% · 3h10
+▬▭▭▭ 18% · 3d       ▬▭▭▭ 9% · 5d        ▬▭▭▭ 35% · 4d       ▬▭▭▭ 12% · 6d       ▬▭▭▭ 32% · 6d       ▬▭▭▭ 10% · 5d
 ```
 
 Fork of [Zrnik/claude-usage-windows-taskbar-widget](https://github.com/Zrnik/claude-usage-windows-taskbar-widget)
@@ -39,7 +39,8 @@ Requirements on each PC, signed in as the same user that runs the gadget:
 | Claude Personal (optional) | Claude Code signed in to the second config folder, see below | `%USERPROFILE%\.claude-personal\.credentials.json` |
 | Claude Extra (optional) | Claude Code signed in to the third config folder, see below | `%USERPROFILE%\.claude-claude2\.credentials.json` |
 | GPT | Codex CLI signed in with ChatGPT (`codex login`) and `cli_auth_credentials_store = "file"` in `%USERPROFILE%\.codex\config.toml` | `%USERPROFILE%\.codex\auth.json` (or `%CODEX_HOME%`) |
-| Gemini | Antigravity CLI `agy` installed and signed in | `agy --print /usage`, run hidden |
+| AG Gemini | Antigravity CLI `agy` installed and signed in | `agy --print /usage`, run hidden |
+| AG Claude/GPT (hidden while unused) | Same as AG Gemini | The same `agy` report |
 
 The `cli_auth_credentials_store` line must sit above the first `[section]` in `config.toml`.
 
@@ -64,6 +65,14 @@ The column appears within a few seconds. To use Claude Code with that account, s
 way (`$env:CLAUDE_CONFIG_DIR = "$env:USERPROFILE\.claude-personal"; claude`); doing so also keeps
 its token fresh.
 
+### Antigravity
+
+Antigravity (AG) has two quotas: one for Gemini models and one shared by the Claude and GPT models it
+offers. **AG Claude/GPT** is that second quota, not your Claude or ChatGPT subscription. The column
+appears once some of it is used and hides again when both windows are back at 0%; until then it is
+listed in the AG Gemini hover text. Limits in the Gemini app (gemini.google.com) are not shown: no
+documented way to read them was found.
+
 ## Reading it
 
 - Row 1: 5-hour window, `42% · 2h10` = 42% used, resets in 2 h 10 min.
@@ -86,7 +95,7 @@ its token fresh.
 - Credential files are only read, never written or refreshed.
 - Network calls: `GET https://api.anthropic.com/api/oauth/usage` (once per Claude account) and
   `GET https://chatgpt.com/backend-api/wham/usage`, each with that CLI's own token, every
-  5 minutes. Gemini comes from the local `agy` process. Nothing else: no telemetry, no update
+  5 minutes. The AG columns come from the local `agy` process. Nothing else: no telemetry, no update
   check.
 - The usage read does not spend quota (upstream sent a real model request every minute).
 - Local files: `%LOCALAPPDATA%\UsageGadget\` (error log, capped, without tokens; a working folder

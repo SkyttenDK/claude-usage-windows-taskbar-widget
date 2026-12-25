@@ -347,3 +347,26 @@ Columns, left to right: Claude Work, Claude Personal, **Claude Extra**, GPT, Gem
   monitor, so this leaves about 71 px, or roughly three more running apps in the centred taskbar.
   On a smaller or busier taskbar the gadget can overlap the taskbar buttons; with no Extra
   sign-in on a PC the gadget stays at four or three columns.
+
+### D17. Antigravity's second quota as its own column, narrower columns (0.4.0)
+
+Columns, left to right: Claude Work, Claude Personal, Claude Extra, GPT, **AG Gemini**,
+**AG Claude/GPT**.
+
+- `agy /usage` reports two groups: "Gemini Models" and "Claude and GPT models". The second was only in
+  the Gemini hover text; it now has a column. "AG" (Antigravity) in both names keeps it apart from the
+  Claude and GPT subscription columns, and says that the Gemini column is not the Gemini app.
+- **One run, one slot.** The new column is a second view of the Gemini slot, so it adds no `agy` run
+  and always shares the age, status and back-off of AG Gemini. A click on either refreshes both.
+- **Hidden while unused** (0% in both windows), to save taskbar space. It follows the last good
+  reading, so a failed check does not hide it. If agy is signed out before any reading, only AG Gemini
+  shows "login".
+- **Gemini app limits are left out.** Google documents 5-hour and weekly limits for the app
+  (support.google.com/gemini/answer/16275805 and /17004136), but no API or command to read them was
+  found on 2026-12-25. Reading them through a browser session would break D3 and D7. The Gemini CLI is
+  no substitute: it stopped serving individual, Pro and Ultra accounts on 2026-06-18
+  (developers.google.com/gemini-code-assist/docs/deprecations/code-assist-individuals).
+- **Width 100 px per column** (was 118, D8 and D14): bar 32 px (was 40), side padding 4 px (was 5), gap
+  4 px (was 5). Font sizes are unchanged. The widest row text, `100% · 4h59`, measures 55 px in the real
+  font, so 100 px is close to the minimum without clipping. Six columns are 600 px, which fits the
+  661 px measured in D14; at 118 px they would have been 708 px.
