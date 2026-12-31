@@ -370,3 +370,15 @@ Columns, left to right: Claude Work, Claude Personal, Claude Extra, GPT, **AG Ge
   4 px (was 5). Font sizes are unchanged. The widest row text, `100% · 4h59`, measures 55 px in the real
   font, so 100 px is close to the minimum without clipping. Six columns are 600 px, which fits the
   661 px measured in D14; at 118 px they would have been 708 px.
+
+### D18. A row glows before its window resets (0.5.0)
+
+- **When.** The last 30 minutes before the reset, for the 5-hour and the weekly window alike, whatever
+  the percentage. It follows the reset time in the last good reading, so it also works while a column
+  is stale or offline.
+- **The row glows, not the column**, so it is clear which of the two windows is about to reset.
+- **The column's own colour**, because amber and red already mean "login" and "error" on the name line.
+- **Cost.** The gadget is a transparent window drawn in software, so the blur is cached and only its
+  opacity is animated, at 15 fps. Measured on the main PC in a test window with four columns and five
+  glowing rows: 4.9% of one core, against 1.6% without a glow, and 2.0% while hidden.
+- With animation effects off in Windows the glow is steady.

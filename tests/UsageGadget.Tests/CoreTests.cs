@@ -327,6 +327,42 @@ public class SlotTests
     }
 }
 
+public class ResetsSoonTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 2, 20, 0, 0, TimeSpan.Zero);
+
+    [Theory]
+    [InlineData(31, false)]
+    [InlineData(30, true)]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
+    [InlineData(-1, false)]
+    public void Window_resets_soon_in_the_last_half_hour(int minutesLeft, bool expected) =>
+        Assert.Equal(expected, new UsageWindow(50, T0.AddMinutes(minutesLeft)).ResetsSoon(T0));
+
+    [Fact]
+    public void Window_without_a_reset_time_never_resets_soon() =>
+        Assert.False(new UsageWindow(50, null).ResetsSoon(T0));
+
+    [Fact]
+    public void Only_the_window_about_to_reset_is_marked()
+    {
+        var s = new ProviderSlot(ProviderKind.ClaudeWork);
+        var before = ColumnView.From(s.Kind, s, T0, TimeZoneInfo.Utc);
+        Assert.False(before.FiveHourResetsSoon || before.WeeklyResetsSoon);
+
+        s.Begin(T0);
+        s.Complete(FetchResult.Success(new(new UsageWindow(10, T0.AddHours(3)), new UsageWindow(20, T0.AddHours(6)))), T0);
+        var fiveHour = ColumnView.From(s.Kind, s, T0.AddHours(2.75), TimeZoneInfo.Utc);
+        Assert.True(fiveHour.FiveHourResetsSoon);
+        Assert.False(fiveHour.WeeklyResetsSoon);
+
+        var weekly = ColumnView.From(s.Kind, s, T0.AddHours(5.75), TimeZoneInfo.Utc);
+        Assert.False(weekly.FiveHourResetsSoon);
+        Assert.True(weekly.WeeklyResetsSoon);
+    }
+}
+
 public class ClaudeAccountTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 2, 20, 0, 0, TimeSpan.Zero);

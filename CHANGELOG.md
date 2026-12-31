@@ -2,6 +2,21 @@
 
 Versioning is MAJOR.MEDIUM.MINOR. 1.0.0 means taken into use.
 
+## 0.5.0 (2026-12-31)
+
+### What users see
+
+- A row glows softly in its column's colour during the last 30 minutes before that window resets.
+  The top row is the 5-hour window, the bottom row the weekly one. It stops within 30 seconds after
+  the reset.
+- The glow is steady instead of pulsing when animation effects are turned off in Windows.
+
+### Under the hood
+
+- `UsageWindow.ResetsSoon` holds the 30-minute rule, and `ColumnView` carries one flag per row.
+- New `Glow` element in UsageColumn.cs: a cached blurred shape with a 15 fps opacity pulse.
+- Decision D18 in DECISIONS.md. 7 new test cases (68 in total).
+
 ## 0.4.0 (2026-12-25)
 
 ### What users see

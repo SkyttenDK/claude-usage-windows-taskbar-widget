@@ -4,7 +4,12 @@ namespace UsageGadget.Core;
 public enum ProviderKind { ClaudeWork, ClaudePersonal, ClaudeExtra, Codex, Gemini, AntigravityOther }
 
 /// <summary>One quota window. Percent is the share used (0 to 100).</summary>
-public sealed record UsageWindow(double Percent, DateTimeOffset? ResetsAt);
+public sealed record UsageWindow(double Percent, DateTimeOffset? ResetsAt)
+{
+    public static readonly TimeSpan SoonBefore = TimeSpan.FromMinutes(30);
+
+    public bool ResetsSoon(DateTimeOffset now) => ResetsAt is { } r && r > now && r - now <= SoonBefore;
+}
 
 /// <summary><paramref name="Other"/> is a second quota from the same report, shown in its own column.</summary>
 public sealed record UsageReading(UsageWindow? FiveHour, UsageWindow? Weekly, string? Detail = null, UsageReading? Other = null)

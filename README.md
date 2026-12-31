@@ -78,6 +78,8 @@ documented way to read them was found.
 - Row 1: 5-hour window, `42% · 2h10` = 42% used, resets in 2 h 10 min.
 - Row 2: weekly window, `18% · 3d` = 18% used, about 3 days left. The weekly bar is drawn at 60%
   opacity.
+- A row glows in its column's colour during the last 30 minutes before that window resets. The glow
+  is steady if animation effects are off in Windows.
 - `–` means the provider does not report that window for your plan (for example a Codex plan
   with only a weekly limit).
 - Hover a column for exact reset times, when it was last updated, and any error.

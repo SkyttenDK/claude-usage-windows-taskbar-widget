@@ -1,12 +1,17 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using Microsoft.Win32;
 using UsageGadget.Core;
 
 namespace UsageGadget;
 
-/// <summary>One provider: a name line and two rows of bar plus text (5-hour, weekly).</summary>
+/// <summary>
+/// One provider: a name line and two rows of bar plus text (5-hour, weekly). A row glows in the
+/// provider's colour when its window is about to reset.
+/// </summary>
 internal sealed class UsageColumn : Border
 {
     /// <summary>Just fits the widest row, "100% · 4h59" (55 px), next to the bar.</summary>
@@ -19,6 +24,7 @@ internal sealed class UsageColumn : Border
     private readonly TextBlock _name = Text(10.5, FontWeights.SemiBold);
     private readonly TextBlock _suffix = Text(10, FontWeights.Normal);
     private readonly (Border Track, Border Fill, TextBlock Label) _five, _week;
+    private readonly Glow _fiveGlow, _weekGlow;
     private readonly StackPanel _rows = new();
     private readonly TextBlock _tip = new() { MaxWidth = 380, TextWrapping = TextWrapping.Wrap };
 
@@ -41,8 +47,10 @@ internal sealed class UsageColumn : Border
 
         _five = BarRow(1.0);
         _week = BarRow(WeeklyOpacity);
-        _rows.Children.Add(Row(_five));
-        _rows.Children.Add(Row(_week));
+        _fiveGlow = new Glow(_brand);
+        _weekGlow = new Glow(_brand);
+        _rows.Children.Add(Row(_five, _fiveGlow));
+        _rows.Children.Add(Row(_week, _weekGlow));
 
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         stack.Children.Add(nameLine);
@@ -69,6 +77,8 @@ internal sealed class UsageColumn : Border
         _rows.Opacity = v.Dimmed ? DimmedOpacity : 1.0;
         SetRow(_five, v.FiveHourPercent, v.FiveHourText, fg);
         SetRow(_week, v.WeeklyPercent, v.WeeklyText, fg);
+        _fiveGlow.Show(v.FiveHourResetsSoon);
+        _weekGlow.Show(v.WeeklyResetsSoon);
         _tip.Text = v.Tooltip;
     }
 
@@ -114,13 +124,16 @@ internal sealed class UsageColumn : Border
         return (track, fill, Text(10.5, FontWeights.Normal));
     }
 
-    private static FrameworkElement Row((Border Track, Border Fill, TextBlock Label) r)
+    private static FrameworkElement Row((Border Track, Border Fill, TextBlock Label) r, Glow glow)
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Height = 13 };
         r.Label.Margin = new Thickness(BarGap, 0, 0, 0);
         panel.Children.Add(r.Track);
         panel.Children.Add(r.Label);
-        return panel;
+        var row = new Grid();
+        row.Children.Add(glow);
+        row.Children.Add(panel);
+        return row;
     }
 
     private static TextBlock Text(double size, FontWeight weight) => new()
@@ -130,6 +143,51 @@ internal sealed class UsageColumn : Border
         FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"),
         VerticalAlignment = VerticalAlignment.Center,
     };
+}
+
+/// <summary>
+/// Soft pulsing light behind a row. Steady instead of pulsing when animations are turned off in Windows.
+/// </summary>
+internal sealed class Glow : Border
+{
+    private const double Dimmest = 0.35, Brightest = 1.0;
+    private const int FramesPerSecond = 15; // the window is drawn in software, so keep the pulse cheap
+    private bool _on;
+
+    public Glow(Color color)
+    {
+        Visibility = Visibility.Collapsed;
+        IsHitTestVisible = false;
+        Margin = new Thickness(-3, 0, -3, 0);
+        // Cached, so a pulse only blends a finished bitmap instead of blurring again on every frame.
+        CacheMode = new BitmapCache { RenderAtScale = 2 };
+        Child = new Border
+        {
+            Background = new SolidColorBrush(color) { Opacity = 0.6 },
+            CornerRadius = new CornerRadius(5),
+            Effect = new BlurEffect { Radius = 5 },
+        };
+    }
+
+    public void Show(bool on)
+    {
+        if (on == _on) return; // called on every redraw: do not restart the pulse
+        _on = on;
+        Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        if (!on || !SystemParameters.ClientAreaAnimation)
+        {
+            BeginAnimation(OpacityProperty, null);
+            return;
+        }
+        var pulse = new DoubleAnimation(Dimmest, Brightest, TimeSpan.FromSeconds(1.2))
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+        };
+        Timeline.SetDesiredFrameRate(pulse, FramesPerSecond);
+        BeginAnimation(OpacityProperty, pulse);
+    }
 }
 
 /// <summary>Taskbar colours follow Windows' light or dark system theme.</summary>

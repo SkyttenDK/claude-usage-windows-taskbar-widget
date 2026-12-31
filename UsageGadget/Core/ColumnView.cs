@@ -11,8 +11,10 @@ public sealed record ColumnView(
     bool Dimmed,
     double? FiveHourPercent,
     string FiveHourText,
+    bool FiveHourResetsSoon,
     double? WeeklyPercent,
     string WeeklyText,
+    bool WeeklyResetsSoon,
     string Tooltip)
 {
     public static string DisplayName(ProviderKind kind) => kind switch
@@ -91,8 +93,10 @@ public sealed record ColumnView(
             Dimmed: reading != null && status != ColumnStatus.Ok,
             reading?.FiveHour?.Percent,
             reading == null ? Format.Missing : Format.FiveHour(reading.FiveHour, now),
+            reading?.FiveHour?.ResetsSoon(now) ?? false,
             reading?.Weekly?.Percent,
             reading == null ? Format.Missing : Format.Weekly(reading.Weekly, now),
+            reading?.Weekly?.ResetsSoon(now) ?? false,
             string.Join("\n", lines));
     }
 
